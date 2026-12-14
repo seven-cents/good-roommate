@@ -366,10 +366,47 @@ export function transcriptIsAutomated(fileText, sigs) {
 /** Remove a folder tree only if it holds no files at all (fails on the first file, so a folder that filled up meanwhile survives). */
 export function removeEmptyTree(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (!e.isDirectory() || e.isSymbolicLink()) throw new Error('not empty');
+    if (!e.isDirectory() || e.isSymbolicLink()) throw Object.assign(new Error('not empty'), { code: 'ENOTEMPTY' });
     removeEmptyTree(path.join(dir, e.name));
   }
   fs.rmdirSync(dir);
+}
+
+/** Plain-words reason and next step for an operating-system error (code such as EBUSY), used when a cleanup step could not finish. */
+export function explainFsError(err) {
+  const code = (err && err.code) || '';
+  const raw = String((err && err.message) || err || '').split('\n')[0];
+  if (code === 'EBUSY' || /resource busy|being used by another process/i.test(raw))
+    return { reason: 'in use by another program (the OS reports "resource busy")', hint: 'close whatever has it open (a terminal or editor sitting in that folder is the usual cause), or restart; the next --fix removes it' };
+  if (code === 'EPERM' || code === 'EACCES')
+    return { reason: 'the OS refused (permission denied)', hint: 'close programs using it, or run with more rights; it is left in place and reported again next time' };
+  if (code === 'ENOTEMPTY' || /not empty/i.test(raw))
+    return { reason: 'something was put there after the scan, so it is no longer empty', hint: 'left in place on purpose; nothing was lost' };
+  if (code === 'ENOENT') return { reason: 'already gone', hint: 'nothing to do' };
+  return { reason: raw || 'unknown error', hint: 'left in place and reported again next time' };
+}
+
+/** Why a process could not be ended, in plain words. */
+export function explainKill(code) {
+  if (code === 'EPERM' || code === 'EACCES')
+    return { reason: 'the OS refused to end it (it may belong to another user, or need administrator rights)', hint: 'end it yourself, or run with more rights' };
+  if (code === 'STILL_RUNNING') return { reason: 'it was asked to end but is still running', hint: 'it may be stuck or protected; a restart ends it' };
+  return { reason: code ? `the OS reported ${code}` : 'it could not be ended', hint: 'left running and reported' };
+}
+
+/** Removes each empty folder; returns what was removed and, for each one kept, the reason and a hint. `remove` is injectable for tests. */
+export function cleanHusks(husks, remove = removeEmptyTree) {
+  let removed = 0;
+  const kept = [];
+  for (const h of husks) {
+    try {
+      remove(h); // fails if anything was put there since the scan
+      removed++;
+    } catch (e) {
+      kept.push({ dir: h, ...explainFsError(e) });
+    }
+  }
+  return { removed, kept };
 }
 
 export function emptyTree(dir) {
@@ -432,11 +469,12 @@ const pidAlive = (pid) => {
 
 /** Ends processes once. Returns {stopped, refused}; refused ones are reported, never retried. */
 export function stopProcesses(pids) {
+  const codes = new Map(); // pid -> why the end request failed, when the OS said so
   for (const pid of pids) {
     try {
       process.kill(pid, IS_WIN ? undefined : 'SIGTERM'); // ask first
-    } catch {
-      /* checked below */
+    } catch (e) {
+      if (e.code && e.code !== 'ESRCH') codes.set(pid, e.code);
     }
   }
   sleepMs(1500);
@@ -444,14 +482,16 @@ export function stopProcesses(pids) {
     for (const pid of pids.filter(pidAlive)) {
       try {
         process.kill(pid, 'SIGKILL');
-      } catch {
-        /* checked below */
+      } catch (e) {
+        if (e.code && e.code !== 'ESRCH') codes.set(pid, e.code);
       }
     }
     sleepMs(500);
   }
   const refused = pids.filter(pidAlive);
-  return { stopped: pids.length - refused.length, refused };
+  const why = {};
+  for (const pid of refused) why[pid] = explainKill(codes.get(pid) || 'STILL_RUNNING');
+  return { stopped: pids.length - refused.length, refused, why };
 }
 
 function git(args, cwd) {
@@ -634,7 +674,15 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
         if (skipped) say('WARN', check, `${skipped} process(es) ended or changed since they were listed and were left alone`);
         if (!fresh.length) return;
         const r = stopProcesses(fresh.map((p) => p.pid));
-        if (r.refused.length) say('WARN', check, `${r.refused.length} process(es) could not be ended by the OS (pids ${r.refused.join(', ')}); ending them may need more rights, or a restart`);
+        if (r.refused.length) {
+          const byPid = new Map(fresh.map((p) => [p.pid, p]));
+          const lines = r.refused.map((pid) => {
+            const p = byPid.get(pid);
+            const w = (r.why && r.why[pid]) || explainKill('');
+            return `pid ${pid}${p && p.name ? ` (${p.name})` : ''}: ${w.reason}; ${w.hint}`;
+          });
+          say('WARN', check, `${r.refused.length} process(es) could not be ended: ${lines.join(' | ')}`);
+        }
         say('ACTION', check, `stopped ${r.stopped} of ${fresh.length} ${what}`, { done: { kind: key, count: r.stopped, mb: Math.round((sumMb(fresh) * r.stopped) / fresh.length) } });
       }, describe(list));
 
@@ -771,16 +819,9 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
     if (busyList.length) say('WARN', 'worktrees', `worktrees in use by a running process (kept): ${busyList.join(', ')}`);
     if (protectedList.length) say('WARN', 'worktrees', `worktrees on a protected branch such as main or develop (kept): ${protectedList.join(', ')}`);
     act('husks', 'worktrees', husks.length, 'empty leftover worktree folders', () => {
-      let n = 0;
-      for (const h of husks) {
-        try {
-          removeEmptyTree(h); // fails if anything was put there since the scan
-          n++;
-        } catch {
-          /* kept: not empty any more */
-        }
-      }
+      const { removed: n, kept } = cleanHusks(husks);
       say('ACTION', 'worktrees', `removed ${n} of ${husks.length} empty worktree folders`, { done: { kind: 'husks', count: n, mb: 0 } });
+      for (const k of kept) say('WARN', 'worktrees', `not removed: ${k.dir} is ${k.reason}; ${k.hint}`);
     }, husks);
   });
 

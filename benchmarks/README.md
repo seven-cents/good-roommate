@@ -5,7 +5,7 @@ Two kinds of evidence, kept apart on purpose.
 ## 1. Does the tool itself behave safely? (deterministic, reproducible)
 
 ```
-node --test        # 40 unit, sandbox and review-regression tests
+node --test        # 46 unit, sandbox and review-regression tests
 npm run strict     # 38 end-to-end checks in a throwaway sandbox
 ```
 

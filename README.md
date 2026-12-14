@@ -28,7 +28,7 @@ All from this repository's own checks. Nothing here is a claim about other machi
 | What | Result |
 |---|---|
 | Found by one audit of a real machine in daily use | 3 hidden test browsers (21 days of computer work each), 463 old sessions, 3.3 GB of old downloads and history |
-| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 40 pass |
+| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 46 pass |
 | End-to-end checks with real processes and real git worktrees (`npm run strict`) | 38 pass |
 | Leftover memory freed by `--fix` in the sandbox (5 stand-in leftovers, 80 MB each) | about 500 MB |
 | Protected worktrees removed (dirty, staged-only, untracked, unmerged, detached, locked, squash-merged, keep-listed, outside the root) | 0 of 9 |
@@ -59,6 +59,16 @@ Send these as two separate prompts in Claude Code:
 /plugin marketplace add seven-cents/good-roommate
 /plugin install good-roommate@good-roommate
 ```
+
+**In the Claude desktop app (Code tab):**
+
+The Claude desktop app's Code tab does not accept `/plugin` ("/plugin is not available in this environment"). Ask the agent to install it instead:
+
+```
+Install the Good Roommate plugin from seven-cents/good-roommate. Run: claude plugin marketplace add seven-cents/good-roommate, then claude plugin install good-roommate@good-roommate. If the claude command is not on the PATH, find the app's bundled claude program first (on Windows it has been seen under %LOCALAPPDATA%\Claude-Data\...\claude-code\<version>\claude.exe). Then run claude plugin list and tell me the status.
+```
+
+In one test the commands appeared in the already-open session shortly after install, with no restart needed.
 
 Or as a plain skill: `npx skills add seven-cents/good-roommate`. For Cursor, Cline, Windsurf, Copilot and other agents, copy the rules file (habit only): see [`INSTALL.md`](INSTALL.md). Install only from this repository.
 
@@ -202,7 +212,7 @@ WARN Playwright keeps old browser versions: chromium, webkit
 ## Tests
 
 ```
-node --test        # 40 unit, sandbox and review-regression tests
+node --test        # 46 unit, sandbox and review-regression tests
 npm run strict     # 38 end-to-end checks: real processes, real git worktrees, a fake home folder
 ```
 
