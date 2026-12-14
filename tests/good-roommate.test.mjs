@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import {
   matchesPattern, matchesAny, planProcesses, decideWorktree, parseWorktreeList, taskSignature,
   matchesSignature, hasSelfArchive, isOldEnough, parseClock, parsePs, mergeConfig, runAudit, emptyTree, skillBody, builtInSweepDays,
+  appendLedger, summarizeLedger,
 } from '../scripts/good-roommate.mjs';
 
 const H = 3600e3;
@@ -51,6 +52,63 @@ test('server and browser findings list each process (pid, age, command) so a per
   assert.match(f.items[0], /^pid 3000, 6 h old, node C:\\work\\my-dev-app\\server\.js --port 5173$/);
   const notEnabled = runAudit({ cfg: mergeConfig({ serverPatterns: ['my-dev-app'], serverMaxAgeHours: 4 }), fix: false, now, procs, hasConfig: true }).find((x) => x.check === 'servers' && x.level === 'WARN');
   assert.ok(notEnabled && notEnabled.items.length === 1, 'items also shown when the cleanup is not enabled');
+});
+
+test('ledger: only completed cleanups are recorded; totals are summed; bad lines are skipped', () => {
+  const dir = tmp();
+  try {
+    const file = path.join(dir, 'sub', 'ledger.jsonl');
+    const findings = [
+      { level: 'ACTION', msg: 'would', check: 'servers' }, // audit line, no done
+      { level: 'ACTION', msg: 'stopped 2', check: 'servers', done: { kind: 'servers', count: 2, mb: 160 } },
+      { level: 'ACTION', msg: 'removed 0', check: 'worktrees', done: { kind: 'worktrees', count: 0, mb: 0 } }, // nothing done
+      { level: 'ACTION', msg: 'removed 3', check: 'worktrees', done: { kind: 'worktrees', count: 3, mb: 0 } },
+    ];
+    assert.equal(appendLedger(findings, file, 1700000000000), 2);
+    assert.equal(appendLedger([], file), 0);
+    fs.appendFileSync(file, 'not json\n{"kind":5}\n');
+    const g = summarizeLedger(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual(g.byKind, { servers: 2, worktrees: 3 });
+    assert.equal(g.mb, 160);
+    assert.equal(g.cleanups, 1);
+    assert.equal(g.first, 1700000000000);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--fix writes the ledger and --gain reads it back; ledger:false switches it off', () => {
+  const dir = tmp();
+  try {
+    const script = new URL('../scripts/good-roommate.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+    const env = { ...process.env, GOOD_ROOMMATE_HOME: path.join(dir, 'home') };
+    const root = path.join(dir, 'wt');
+    fs.mkdirSync(path.join(root, 'empty-husk'), { recursive: true });
+    const cfg = path.join(dir, 'c.json');
+    fs.writeFileSync(cfg, JSON.stringify({ worktreeRoots: [root], allowFix: ['husks'] }));
+    const run = (...a) => spawnSync(process.execPath, [script, ...a], { encoding: 'utf8', env, timeout: 90000 });
+    assert.match(run('--gain').stdout, /No cleanups recorded yet/);
+    run('--config', cfg, '--fix');
+    assert.match(run('--gain').stdout, /1 husks/);
+    fs.mkdirSync(path.join(root, 'another-husk'));
+    fs.writeFileSync(cfg, JSON.stringify({ worktreeRoots: [root], allowFix: ['husks'], ledger: false }));
+    run('--config', cfg, '--fix');
+    assert.match(run('--gain').stdout, /1 husks/, 'ledger:false must not add to the totals');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('session-start hook: full prints the habit, lite a short form, off nothing', () => {
+  const hook = new URL('../hooks/session-start.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const run = (mode) => spawnSync(process.execPath, [hook], { encoding: 'utf8', env: { ...process.env, GOOD_ROOMMATE_MODE: mode } });
+  assert.match(run('full').stdout, /Keep a list of what you start/);
+  const lite = run('lite').stdout;
+  assert.match(lite, /Good Roommate \(lite\)/);
+  assert.ok(lite.length < run('full').stdout.length);
+  assert.equal(run('off').stdout, '');
+  const cfg = JSON.parse(fs.readFileSync(new URL('../hooks/hooks.json', import.meta.url), 'utf8'));
+  assert.match(cfg.hooks.SessionStart[0].hooks[0].command, /session-start\.mjs/);
 });
 
 test('built-in sweep days: reads cleanupPeriodDays, defaults to 30', () => {
@@ -281,7 +339,7 @@ test('live processes: audit stops nothing; --fix stops only the matched server, 
     const cfgFile = path.join(dir, 'cfg.json');
     fs.writeFileSync(cfgFile, JSON.stringify({ serverPatterns: [`gr-srv-${id}`], keepProcessPatterns: ['keepme'], serverMaxAgeHours: 0.0001, allowFix: ['servers'] }));
     const script = new URL('../scripts/good-roommate.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-    const run = (...a) => spawnSync(process.execPath, [script, '--config', cfgFile, ...a], { encoding: 'utf8', timeout: 60000 });
+    const run = (...a) => spawnSync(process.execPath, [script, '--config', cfgFile, ...a], { encoding: 'utf8', timeout: 60000, env: { ...process.env, GOOD_ROOMMATE_HOME: path.join(dir, 'gr-home') } });
     const audit = run();
     assert.equal(audit.status === 0 || audit.status === 1, true, audit.stderr);
     assert.ok(pidAlive(srv) && pidAlive(kept) && pidAlive(other), 'audit must change nothing');

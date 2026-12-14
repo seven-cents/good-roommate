@@ -467,7 +467,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
       act(key, check, list.length, what, () => {
         const r = stopProcesses(list.map((p) => p.pid));
         if (r.refused.length) say('WARN', check, `${r.refused.length} process(es) could not be ended by the OS (pids ${r.refused.join(', ')}); a restart of the machine clears them`);
-        say('ACTION', check, `stopped ${r.stopped} of ${list.length} ${what}`);
+        say('ACTION', check, `stopped ${r.stopped} of ${list.length} ${what}`, { done: { kind: key, count: r.stopped, mb: Math.round((sumMb(list) * r.stopped) / list.length) } });
       }, describe(list));
 
     if (!cfg.serverPatterns.length) say('OK', 'servers', 'no server patterns configured, dev/test servers not checked');
@@ -564,7 +564,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
           if (!git(['branch', '-d', w.branch], w.repo).ok) branchKept.push(w.branch);
         }
         for (const repo of new Set(remove.map((w) => w.repo))) git(['worktree', 'prune'], repo);
-        say('ACTION', 'worktrees', `${done} of ${remove.length} merged+clean worktrees removed`);
+        say('ACTION', 'worktrees', `${done} of ${remove.length} merged+clean worktrees removed`, { done: { kind: 'worktrees', count: done, mb: 0 } });
         if (branchKept.length) say('WARN', 'worktrees', `local branch kept (git refused to delete): ${branchKept.join(', ')}`);
       });
     if (dirty.length) say('WARN', 'worktrees', `worktrees with uncommitted changes (kept): ${dirty.join(', ')}`);
@@ -579,7 +579,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
           /* report below */
         }
       }
-      say('ACTION', 'worktrees', `removed ${n} of ${husks.length} empty worktree folders`);
+      say('ACTION', 'worktrees', `removed ${n} of ${husks.length} empty worktree folders`, { done: { kind: 'husks', count: n, mb: 0 } });
     });
   }
 
@@ -642,7 +642,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
           /* ignore */
         }
       }
-      say('ACTION', 'transcripts', `deleted ${old.length} transcripts of automated runs older than ${cfg.transcriptDays} days (${mb(oldBytes)} MB)`);
+      say('ACTION', 'transcripts', `deleted ${old.length} transcripts of automated runs older than ${cfg.transcriptDays} days (${mb(oldBytes)} MB)`, { done: { kind: 'transcripts', count: old.length, mb: Number(mb(oldBytes)) || 0 } });
     });
 
   // 7. temp and caches (report only)
@@ -683,11 +683,61 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   return findings;
 }
 
+// ---------------------------------------------------------------- ledger (what cleanups actually did)
+
+export function ledgerFile(env = process.env) {
+  return path.join(env.GOOD_ROOMMATE_HOME || path.join(os.homedir(), '.good-roommate'), 'ledger.jsonl');
+}
+
+export function appendLedger(findings, file = ledgerFile(), now = Date.now()) {
+  const done = findings.filter((f) => f.done && f.done.count > 0);
+  if (!done.length) return 0;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, done.map((f) => JSON.stringify({ t: now, kind: f.done.kind, count: f.done.count, mb: f.done.mb || 0 })).join('\n') + '\n');
+  return done.length;
+}
+
+/** Totals over a ledger file's text: items per kind, memory/disk freed, number of cleanups, first date. */
+export function summarizeLedger(text) {
+  const out = { cleanups: new Set(), byKind: {}, mb: 0, first: null };
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let r;
+    try {
+      r = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!r || typeof r.kind !== 'string' || !(r.count > 0)) continue;
+    out.byKind[r.kind] = (out.byKind[r.kind] || 0) + r.count;
+    out.mb += r.mb > 0 ? r.mb : 0;
+    out.cleanups.add(Math.floor(r.t / 60000));
+    if (!out.first || r.t < out.first) out.first = r.t;
+  }
+  return { cleanups: out.cleanups.size, byKind: out.byKind, mb: Math.round(out.mb), first: out.first };
+}
+
 // ---------------------------------------------------------------- command line
 
 export function main(argv = process.argv.slice(2)) {
   if (argv.includes('--help') || argv.includes('-h')) {
-    console.log('Usage: good-roommate [--fix] [--json] [--config <file>]\nDefault is audit only. --fix applies only the cleanups the config allows.');
+    console.log('Usage: good-roommate [--fix] [--json] [--gain] [--config <file>]\nDefault is audit only. --fix applies only the cleanups the config allows. --gain prints totals from past cleanups.');
+    return 0;
+  }
+  if (argv.includes('--gain')) {
+    let text = '';
+    try {
+      text = fs.readFileSync(ledgerFile(), 'utf8');
+    } catch {
+      /* no ledger yet */
+    }
+    const g = summarizeLedger(text);
+    if (!g.cleanups) console.log('No cleanups recorded yet. Totals appear here after the first `--fix` that removes something.');
+    else {
+      const kinds = Object.entries(g.byKind).map(([k, n]) => `${n} ${k}`).join(', ');
+      console.log(`Since ${new Date(g.first).toISOString().slice(0, 10)}: ${g.cleanups} cleanup run(s) removed ${kinds}, about ${g.mb} MB freed.`);
+      console.log("Counts are what --fix reported at the time; memory is the leftovers' working set, disk is transcript size.");
+    }
     return 0;
   }
   const ci = argv.indexOf('--config');
@@ -705,6 +755,13 @@ export function main(argv = process.argv.slice(2)) {
   const fix = argv.includes('--fix');
   if (!hasConfig) pre.push({ level: 'WARN', check: 'config', msg: 'no config found: generic checks only, nothing will be fixed (see examples/)' });
   const findings = [...pre, ...runAudit({ cfg: mergeConfig(user), fix, hasConfig })];
+  if (fix && !(user && user.ledger === false)) {
+    try {
+      appendLedger(findings);
+    } catch {
+      /* a ledger problem never blocks a cleanup */
+    }
+  }
   if (argv.includes('--json')) {
     console.log(JSON.stringify({ mode: fix ? 'fix' : 'audit', config: hasConfig ? cfgFile : null, findings }, null, 2));
   } else {

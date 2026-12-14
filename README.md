@@ -28,13 +28,17 @@ All from this repository's own checks. Nothing here is a claim about other machi
 | What | Result |
 |---|---|
 | Found by one audit of a real machine in daily use | 3 hidden test browsers (21 days of computer work each), 463 old sessions, 3.3 GB of old downloads and history |
-| Unit and sandbox tests (`node --test`) | 23 pass |
+| Unit and sandbox tests (`node --test`) | 26 pass |
 | End-to-end checks with real processes and real git worktrees (`npm run strict`) | 37 pass |
 | Leftover memory freed by `--fix` in the sandbox (5 stand-in leftovers, 80 MB each) | about 500 MB |
 | Protected worktrees removed (dirty, staged-only, untracked, unmerged, detached, locked, squash-merged, keep-listed, outside the root) | 0 of 9 |
-| Habit trial, same task with and without the skill, no safety hint (1 run each) | Without: server and worktree left behind. With: both cleaned up |
+| Benchmark: 3 cleanup tasks, with and without the skill, Claude Sonnet 5.5, 3 runs each (graded by script) | Left something behind in 6 of 9 runs without the skill, 0 of 9 with it |
+| Same tasks on Claude Opus 5.5 (1 run each) | Clean with and without the skill: no measured difference |
+| Protection task: user asked to keep a server up, a worktree held unsaved work | Kept by both sides in every run (4 of 4 each) |
 
-The habit trials are small (one run per cell). Method, results and what they do not show are in [`benchmarks/`](benchmarks/).
+<p align="center"><img src="assets/benchmark.png" alt="Runs that left something behind, with and without the skill: 2, 1 and 3 of 3 without; 0, 0 and 0 of 3 with" width="900"></p>
+
+The benchmark is small (nine runs per side, one model family) and the skill's effect is shown on Sonnet, not on Opus, which cleaned up on its own. Method, raw results and what they do not show are in [`benchmarks/`](benchmarks/).
 
 ## Before and after
 
@@ -65,6 +69,7 @@ Then ask Claude "clean up my machine", or use a command:
 |---|---|
 | `/roommate` | Audit this machine. Changes nothing. |
 | `/roommate-setup` | Draft a config for this machine, save it only after a yes |
+| `/roommate-gain` | Totals from past cleanups |
 | `/roommate-help` | Quick reference |
 
 Or run the script yourself:
@@ -73,12 +78,15 @@ Or run the script yourself:
 node scripts/good-roommate.mjs            # audit, changes nothing
 node scripts/good-roommate.mjs --json     # same, machine-readable
 node scripts/good-roommate.mjs --fix      # only the cleanups your config allows
+node scripts/good-roommate.mjs --gain            # totals from past cleanups
 node scripts/good-roommate.mjs --config path/to/file.json
 ```
 
 ## FAQ
 
 **Will it delete my work?** No. A worktree with uncommitted, staged, untracked or unmerged work is never removed, removal uses git's non-force command, and the default run changes nothing. See the safety model below.
+
+**Does it help every model?** Not shown. In the benchmark it changed the behaviour of Claude Sonnet 5.5 (6 of 9 runs left something behind without it, none with it) and made no measurable difference to Claude Opus 5.5 (one run per task, clean both ways).
 
 **Does it need a config file?** No. Without one it runs generic checks and fixes nothing. `/roommate-setup` drafts one for you.
 
@@ -123,6 +131,12 @@ node scripts/good-roommate.mjs --config path/to/file.json
 - **Platforms**: tested on Windows only. The checks are written for macOS and Linux too, but that is unverified until CI runs there.
 - **The habit is guidance, not enforcement.** In small trials agents followed it, but nothing forces an agent to.
 
+## Always on, and proof it worked
+
+**Always-on habit.** The Claude Code plugin includes a `SessionStart` hook that gives the agent the habit at the start of every session, so it does not depend on the skill being chosen. Modes: `GOOD_ROOMMATE_MODE=full` (default), `lite` (four lines), or `off`. The hook needs Node.js 18+ and only prints text; it starts nothing.
+
+**Ledger.** Every `--fix` that removes something writes one line to `~/.good-roommate/ledger.jsonl` (what kind, how many, how much memory). `node scripts/good-roommate.mjs --gain` (or `/roommate-gain`) adds it up. The totals are what the cleanups reported, not a speed-up measurement. Set `"ledger": false` in the config to switch it off.
+
 ## Make the habit stick
 
 A skill only loads when the agent decides it applies. To make the habit part of every session, paste [`examples/CLAUDE.md.snippet`](examples/CLAUDE.md.snippet) into your `CLAUDE.md`.
@@ -154,6 +168,7 @@ Looked up in this order: `--config`, `./good-roommate.config.json`, `./.claude/g
 | `cpuWarnDays` | 1 | CPU-time leak warning |
 | `diskWarnGB`, `memTightGB`, `memLowGB` | 15, 3.5, 2 | Thresholds |
 | `cacheDirs` | `[]` | Extra folders to size (`name`, `path`, `warnMB`) |
+| `ledger` | `true` | Record completed cleanups for `--gain` (`false` = off) |
 
 ## Sample output
 
@@ -176,7 +191,7 @@ WARN Playwright keeps old browser versions: chromium, webkit
 ## Tests
 
 ```
-node --test        # 23 unit and sandbox tests
+node --test        # 26 unit and sandbox tests
 npm run strict     # 37 end-to-end checks: real processes, real git worktrees, a fake home folder
 ```
 
