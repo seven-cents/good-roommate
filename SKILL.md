@@ -57,7 +57,7 @@ A Claude Code `SessionEnd` hook can run the audit (audit only, it changes nothin
 
 ## Config
 
-`good-roommate.config.json` in the project root, `.claude/`, or the home folder. Without one the tool runs generic checks and fixes nothing. See `examples/` and the README for every setting. To create one, copy `examples/good-roommate.config.json` and set the worktree roots and server patterns for this machine.
+`good-roommate.config.json` in the home folder (`~/.claude/`, `~/.good-roommate.config.json` or `~/.config/good-roommate/`), or passed with `--config`. A config in the current project folder is used for the audit only: `--fix` refuses it unless it is passed with `--config`, because a cloned project could carry one. Without a config the tool runs generic checks and fixes nothing. The config in use is printed on the first line of every run; read it back to the user before any `--fix`. A config with a typo or a wrong value blocks `--fix` until corrected. See `examples/` and the README for every setting. To create one, copy `examples/good-roommate.config.json` and set the worktree roots and server patterns for this machine.
 
 ## Safety rules (built in)
 

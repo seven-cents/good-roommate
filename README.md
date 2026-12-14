@@ -28,8 +28,8 @@ All from this repository's own checks. Nothing here is a claim about other machi
 | What | Result |
 |---|---|
 | Found by one audit of a real machine in daily use | 3 hidden test browsers (21 days of computer work each), 463 old sessions, 3.3 GB of old downloads and history |
-| Unit and sandbox tests (`node --test`) | 26 pass |
-| End-to-end checks with real processes and real git worktrees (`npm run strict`) | 37 pass |
+| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 40 pass |
+| End-to-end checks with real processes and real git worktrees (`npm run strict`) | 38 pass |
 | Leftover memory freed by `--fix` in the sandbox (5 stand-in leftovers, 80 MB each) | about 500 MB |
 | Protected worktrees removed (dirty, staged-only, untracked, unmerged, detached, locked, squash-merged, keep-listed, outside the root) | 0 of 9 |
 | Benchmark: 3 cleanup tasks, with and without the skill, Claude Sonnet 5.5, 3 runs each (graded by script) | Left something behind in 6 of 9 runs without the skill, 0 of 9 with it |
@@ -84,7 +84,7 @@ node scripts/good-roommate.mjs --config path/to/file.json
 
 ## FAQ
 
-**Will it delete my work?** No. A worktree with uncommitted, staged, untracked or unmerged work is never removed, removal uses git's non-force command, and the default run changes nothing. See the safety model below.
+**Will it delete my work?** The default run changes nothing, and `--fix` is built to keep anything that is not safe in git: a worktree is kept if it has uncommitted, staged, untracked or unmerged work, ignored files that are not rebuildable (such as `.env` or a local database), files hidden with `assume-unchanged`, a protected branch (`main`, `develop`, `release/*`), or a process using it. Removal uses git's own non-force command. An independent review found and helped fix several gaps in this area, so read the safety model and the known limits before enabling `--fix`, and start with `browsers`, `husks` and `worktrees` only.
 
 **Does it help every model?** Not shown. In the benchmark it changed the behaviour of Claude Sonnet 5.5 (6 of 9 runs left something behind without it, none with it) and made no measurable difference to Claude Opus 5.5 (one run per task, clean both ways).
 
@@ -117,18 +117,24 @@ node scripts/good-roommate.mjs --config path/to/file.json
 1. **Nothing happens without config.** With no config file only the generic checks run, and `--fix` fixes nothing.
 2. **Audit is the default.** `--fix` is a separate, explicit flag, and each cleanup type must be listed in `allowFix`.
 3. **Only matched things are touched.** Servers need a pattern you wrote. Worktrees must live under a root you named.
-4. **Worktrees with uncommitted or unmerged work are never removed.** Removal uses git's own non-force `git worktree remove`, then `git branch -d` (which refuses unmerged branches). A worktree younger than `worktreeMinAgeHours` (default 12) is left alone, because a brand-new branch looks "merged". Branches merged by squash are not detected as merged and are reported, not removed.
-5. **Keep-lists win.** Any process whose command line matches `keepProcessPatterns`, and any path under `keepPaths`, is never touched. The tool never stops itself or its parent processes.
-6. **No retries.** A process the OS refuses to end is reported once (a restart usually clears it).
-7. **Transcripts** are deleted only when their first lines match a recurring scheduled task's prompt. Tasks whose prompt starts with "One-time" are skipped. Normal conversations are never matched.
-8. Caches, browser downloads and unknown processes are reported only.
+4. **A worktree is removed only when git, the files and the clock all agree it is finished.** It must be on a branch merged into the default branch, not a protected branch (`main`, `master`, `develop`, `dev`, `trunk`, `staging`, `production`, `release/*`, or your `protectedBranches`), clean (no changes, no untracked files, no ignored files outside rebuildable folders such as `node_modules`, no files hidden by `assume-unchanged` or `skip-worktree`), not in use by a running process, and without recent activity inside `worktreeMinAgeHours` (default 12; it looks at the newest of the worktree's creation, HEAD, index and reflog). The state is checked again just before each removal. Removal uses git's own non-force `git worktree remove`, then `git branch -d`. Branches merged by squash are not detected as merged and are reported, not removed.
+5. **Keep-lists win.** Any process whose command line matches `keepProcessPatterns` (regular expressions are tried against both slash spellings), and any path under `keepPaths` (environment variables expanded, relative paths taken from the config file's folder, links resolved), is never touched. The tool never stops itself or its parent processes. A config with a typo in a key, a wrong type or an invalid regular expression blocks `--fix` until it is corrected.
+6. **Processes are re-checked before they are ended.** `--fix` plans again from a fresh process list and only ends a process that is still the same one (same ID, command line and start time). On macOS and Linux it asks (SIGTERM) before forcing (SIGKILL). A process the OS refuses to end is reported once, not retried.
+7. **Test browsers are only ended when their parent is gone.** An old browser whose parent is still running may be in use and is only reported.
+8. **The config comes from you.** Configs in your own folders are used automatically. A config in the current folder (which a cloned project could contain) is used for the audit only; `--fix` needs it passed with `--config`. The config in use is printed first on every run.
+9. **Transcripts** are deleted only when the first typed message of the conversation starts with a recurring scheduled task's prompt and nothing was typed after it. A conversation a person continued, or one that merely contains the prompt in a tool result, is kept. Tasks whose prompt starts with "One-time" are skipped.
+10. **One failing check never loses the report.** Each section is guarded, and what was already done is still recorded.
+11. Caches, browser downloads, helper programs and unknown processes are reported only.
 
 ## Known limits (read before enabling `--fix`)
 
 - **It cannot tell who started a server.** A server is stopped when it matches a pattern you wrote and is older than the limit. A dev server you started yourself this morning and still use looks the same. The audit lists each process (pid, age, command line) so you can check before running `--fix`; use `keepProcessPatterns` for anything you rely on.
 - **Worktrees**: an empty, clean worktree older than `worktreeMinAgeHours` (a branch with no commits yet) counts as merged and is removed. Squash-merged branches are never removed (reported only).
-- **Transcripts**: a conversation you started by hand with the same opening text as a scheduled task's prompt would be treated as an automated run once it is old enough.
+- **Other users' processes.** On a shared computer the tool does not filter by user. Run it as the person whose leftovers these are; it will only be able to end that person's processes, and it will say so when the OS refuses.
+- **Age is wall-clock time.** A laptop that slept overnight makes yesterday evening's server look many hours old. Read the age in the list before approving.
+- **macOS and Linux details are unverified**: a parent process ID of 1 is treated as "parent gone", which on macOS also describes normal background services; process names come from the first word of the command line, so some browsers (Chrome for Testing) are named differently than expected.
 - **Platforms**: tested on Windows only. The checks are written for macOS and Linux too, but that is unverified until CI runs there.
+- **Review.** An independent adversarial review of the script (16 findings, two of them able to delete files the README had called safe) led to the fixes described in the safety model and to `tests/review-regressions.test.mjs`. The review was one pass by one model; it is not a security audit.
 - **The habit is guidance, not enforcement.** In small trials agents followed it, but nothing forces an agent to.
 
 ## Always on, and proof it worked
@@ -145,7 +151,7 @@ To run the audit automatically when a session closes, merge [`examples/claude-ho
 
 ## Config
 
-Looked up in this order: `--config`, `./good-roommate.config.json`, `./.claude/good-roommate.config.json`, then the same names in your home folder (`~/.good-roommate.config.json`, `~/.claude/good-roommate.config.json`, `~/.config/good-roommate/config.json`). Start from `examples/good-roommate.config.json`; every setting is explained in `examples/good-roommate.config.commented.jsonc`.
+Looked up in this order: `--config`, then your home folder (`~/.good-roommate.config.json`, `~/.claude/good-roommate.config.json`, `~/.config/good-roommate/config.json`), then the current folder (`./good-roommate.config.json`, `./.claude/good-roommate.config.json`; audit only, see the safety model). Start from `examples/good-roommate.config.json`; every setting is explained in `examples/good-roommate.config.commented.jsonc`.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -191,8 +197,8 @@ WARN Playwright keeps old browser versions: chromium, webkit
 ## Tests
 
 ```
-node --test        # 26 unit and sandbox tests
-npm run strict     # 37 end-to-end checks: real processes, real git worktrees, a fake home folder
+node --test        # 40 unit, sandbox and review-regression tests
+npm run strict     # 38 end-to-end checks: real processes, real git worktrees, a fake home folder
 ```
 
 The tests use temp folders, fake process lists and throwaway git repos. They never touch the real machine. `npm run strict` covers dirty, staged, untracked, unmerged, detached, locked, squash-merged and out-of-root worktrees, keep-lists, look-alike processes, old human versus automated transcripts, hostile configs and idempotence.

@@ -48,27 +48,83 @@ export function defaults() {
   };
 }
 
-export function mergeConfig(user) {
-  const cfg = { ...defaults(), ...(user || {}) };
-  for (const k of ['worktreeRoots', 'serverPatterns', 'keepPaths', 'keepProcessPatterns', 'allowFix', 'browserPatterns', 'helperNames', 'helperPatterns']) {
-    if (!Array.isArray(cfg[k])) cfg[k] = defaults()[k];
+const LIST_KEYS = ['worktreeRoots', 'serverPatterns', 'serverProcessNames', 'keepPaths', 'keepProcessPatterns', 'allowFix', 'browserPatterns', 'helperNames', 'helperPatterns', 'cpuWatchNames', 'selfArchivePatterns', 'shellNames', 'protectedBranches'];
+const NUMBER_KEYS = ['serverMaxAgeHours', 'browserMaxAgeHours', 'orphanGraceMinutes', 'shellMaxAgeHours', 'transcriptDays', 'worktreeMinAgeHours', 'cpuWarnDays', 'diskWarnGB', 'memTightGB', 'memLowGB'];
+const PATTERN_KEYS = ['serverPatterns', 'keepProcessPatterns', 'browserPatterns', 'helperPatterns'];
+
+export function mergeConfig(user, baseDir = null) {
+  const cfg = { ...defaults(), ...(user && typeof user === 'object' && !Array.isArray(user) ? user : {}) };
+  for (const k of LIST_KEYS) {
+    cfg[k] = Array.isArray(cfg[k]) ? cfg[k].filter((x) => typeof x === 'string') : defaults()[k];
   }
+  for (const k of NUMBER_KEYS) {
+    if (typeof cfg[k] !== 'number' || !Number.isFinite(cfg[k]) || cfg[k] < 0) cfg[k] = defaults()[k];
+  }
+  if (cfg.transcriptRoots !== null) cfg.transcriptRoots = Array.isArray(cfg.transcriptRoots) ? cfg.transcriptRoots.filter((x) => typeof x === 'string') : null;
+  if (cfg.scheduledTasksDir !== null && typeof cfg.scheduledTasksDir !== 'string') cfg.scheduledTasksDir = null;
+  if (cfg.defaultBranch !== null && typeof cfg.defaultBranch !== 'string') cfg.defaultBranch = null;
+  cfg.gitFetch = cfg.gitFetch === true;
+  cfg.cacheDirs = Array.isArray(cfg.cacheDirs) ? cfg.cacheDirs.filter((c) => c && typeof c === 'object' && typeof c.path === 'string') : [];
+  cfg.baseDir = baseDir;
   return cfg;
+}
+
+/** Things wrong in a user config. Any problem blocks --fix (a typo in a keep-list must never silently unprotect something). */
+export function configProblems(user) {
+  const out = [];
+  if (user === null || user === undefined) return out;
+  if (typeof user !== 'object' || Array.isArray(user)) return ['the config must be a JSON object'];
+  const known = new Set([...Object.keys(defaults()), 'ledger']);
+  for (const k of Object.keys(user)) if (!known.has(k)) out.push(`unknown setting "${k}" (a typo here can silently remove a protection)`);
+  for (const k of LIST_KEYS) {
+    if (k in user && !(Array.isArray(user[k]) && user[k].every((x) => typeof x === 'string'))) out.push(`"${k}" must be a list of text values`);
+  }
+  for (const k of NUMBER_KEYS) {
+    if (k in user && (typeof user[k] !== 'number' || !Number.isFinite(user[k]) || user[k] < 0)) out.push(`"${k}" must be a number of zero or more`);
+  }
+  for (const k of PATTERN_KEYS) {
+    for (const pat of Array.isArray(user[k]) ? user[k] : []) {
+      if (typeof pat === 'string' && pat.startsWith('re:')) {
+        try {
+          new RegExp(pat.slice(3), 'i');
+        } catch {
+          out.push(`"${k}" has an invalid regular expression: ${pat}`);
+        }
+      }
+    }
+  }
+  if ('transcriptRoots' in user && user.transcriptRoots !== null && !(Array.isArray(user.transcriptRoots) && user.transcriptRoots.every((x) => typeof x === 'string'))) out.push('"transcriptRoots" must be a list of folders or null');
+  if ('scheduledTasksDir' in user && user.scheduledTasksDir !== null && typeof user.scheduledTasksDir !== 'string') out.push('"scheduledTasksDir" must be a folder or null');
+  if ('cacheDirs' in user && !(Array.isArray(user.cacheDirs) && user.cacheDirs.every((c) => c && typeof c === 'object' && typeof c.path === 'string'))) out.push('"cacheDirs" must be a list of objects with a "path"');
+  return out;
 }
 
 // ---------------------------------------------------------------- pure helpers
 
+const CASE_INSENSITIVE_FS = IS_WIN || process.platform === 'darwin';
 const norm = (p) => {
-  const r = path.resolve(p);
-  return IS_WIN ? r.toLowerCase() : r;
+  let r = path.resolve(p);
+  try {
+    r = fs.realpathSync.native(r);
+  } catch {
+    /* path does not exist (yet): compare as written */
+  }
+  return CASE_INSENSITIVE_FS ? r.toLowerCase() : r;
 };
 const slashes = (s) => s.replace(/\\/g, '/');
 
 export function expandHome(p) {
   if (typeof p !== 'string') return p;
-  if (p === '~') return os.homedir();
-  if (p.startsWith('~/') || p.startsWith('~\\')) return path.join(os.homedir(), p.slice(2));
-  return p;
+  let q = p.replace(/%([^%]+)%/g, (m, n) => process.env[n] ?? m).replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (m, n) => process.env[n] ?? m);
+  if (q === '~') return os.homedir();
+  if (q.startsWith('~/') || q.startsWith('~\\')) return path.join(os.homedir(), q.slice(2));
+  return q;
+}
+
+/** A configured path as an absolute path: ~ and environment variables expanded, relative paths taken from the config file's folder. */
+export function resolveConfigured(p, baseDir) {
+  const e = expandHome(p);
+  return path.isAbsolute(e) ? path.resolve(e) : path.resolve(baseDir || process.cwd(), e);
 }
 
 export function isUnder(child, base) {
@@ -82,7 +138,8 @@ export function matchesPattern(text, pattern) {
   if (!text || !pattern) return false;
   if (pattern.startsWith('re:')) {
     try {
-      return new RegExp(pattern.slice(3), 'i').test(text);
+      const re = new RegExp(pattern.slice(3), 'i');
+      return re.test(text) || re.test(slashes(text)); // both spellings: C:\\work\\app and C:/work/app
     } catch {
       return false;
     }
@@ -124,12 +181,10 @@ export function planProcesses(procs, cfg, now, selfPid = process.pid) {
 
   const browserName = /chrom|firefox|webkit|msedge|playwright|pw_run|headless|browser/i;
   const browsersAll = procs.filter((p) => ok(p) && browserName.test(p.name) && matchesAny(p.cmd, cfg.browserPatterns));
-  const browsersBad = browsersAll.filter((p) => {
-    const age = ageMs(p.start, now);
-    if (age > cfg.browserMaxAgeHours * HOUR) return true;
-    const parentGone = !alive.has(p.ppid) || p.ppid === 1;
-    return parentGone && age > cfg.orphanGraceMinutes * 60e3;
-  });
+  const parentGone = (p) => !alive.has(p.ppid) || p.ppid === 1;
+  // Only a browser whose parent is gone is a leftover. An old browser whose parent is still running may be in use (a long automation, an agent session): report only.
+  const browsersBad = browsersAll.filter((p) => parentGone(p) && ageMs(p.start, now) > cfg.orphanGraceMinutes * 60e3);
+  const browsersOld = browsersAll.filter((p) => !parentGone(p) && ageMs(p.start, now) > cfg.browserMaxAgeHours * HOUR);
 
   const shellNames = cfg.shellNames.map((n) => n.toLowerCase());
   const shells = procs.filter(
@@ -154,7 +209,7 @@ export function planProcesses(procs, cfg, now, selfPid = process.pid) {
       (!alive.has(p.ppid) || p.ppid === 1) &&
       ageMs(p.start, now) > cfg.orphanGraceMinutes * 60e3,
   );
-  return { serversAll, serversOld, browsersAll, browsersBad, shells, cpuHogs, helpers };
+  return { serversAll, serversOld, browsersAll, browsersBad, browsersOld, shells, cpuHogs, helpers };
 }
 
 /** Parse `git worktree list --porcelain`. */
@@ -171,10 +226,12 @@ export function parseWorktreeList(text) {
 }
 
 /** Decide what happens to one worktree. Order matters: nothing unsafe is ever 'remove'. */
-export function decideWorktree({ kept, young, branch, merged, dirty }) {
+export function decideWorktree({ kept, young, branch, merged, dirty, protectedBranch, busy }) {
   if (kept) return 'keep-config';
   if (young) return 'keep-young';
   if (!branch) return 'keep-detached';
+  if (protectedBranch) return 'keep-protected';
+  if (busy) return 'keep-busy';
   if (!merged) return 'keep-unmerged';
   if (dirty) return 'keep-dirty';
   return 'remove';
@@ -242,6 +299,79 @@ export function parsePs(text, now) {
   return out;
 }
 
+/** Folders that are rebuilt from source; ignored files inside them do not make a worktree 'not clean'. */
+const REBUILDABLE = new Set(['node_modules', 'dist', 'build', '.cache', '.venv', 'venv', '__pycache__', 'target', '.next', '.turbo', 'coverage', '.pytest_cache', '.gradle', '.parcel-cache']);
+
+/** From `git status --porcelain --ignored=matching`: anything that is not safely rebuildable. */
+export function worktreeDirtReason(statusOut, lsFilesV = '') {
+  for (const line of String(statusOut).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    if (line.startsWith('!!')) {
+      const first = line.slice(3).replace(/^"|"$/g, '').split(/[\\/]/)[0];
+      if (!REBUILDABLE.has(first)) return `ignored file or folder not rebuildable: ${line.slice(3)}`;
+    } else return 'uncommitted changes';
+  }
+  for (const line of String(lsFilesV).split(/\r?\n/)) {
+    const tag = line.charAt(0);
+    if (tag === 'S' || (tag >= 'a' && tag <= 'z')) return 'files marked assume-unchanged or skip-worktree (edits there are invisible to git status)';
+  }
+  return '';
+}
+
+export function isProtectedBranch(branch, extra = []) {
+  const b = String(branch || '');
+  return ['main', 'master', 'develop', 'dev', 'trunk', 'staging', 'production', ...extra].includes(b) || /^release[/-]/.test(b);
+}
+
+/** Of the planned processes, those still the same process (same pid, command line and start time) in a fresh list. Guards against PID reuse. */
+export function stillSame(planned, fresh) {
+  const byPid = new Map((fresh || []).map((p) => [p.pid, p]));
+  return planned.filter((p) => {
+    const q = byPid.get(p.pid);
+    return q && q.cmd === p.cmd && (!(p.start > 0) || !(q.start > 0) || Math.abs(q.start - p.start) < 5000);
+  });
+}
+
+/** Text of a transcript line's user message when it is typed text (not a tool result), else null. */
+function typedUserText(obj) {
+  if (!obj || obj.type !== 'user' || !obj.message) return null;
+  const c = obj.message.content;
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c) && c.length && c.every((b) => b && b.type === 'text')) return c.map((b) => b.text || '').join('\n');
+  return null;
+}
+
+/** True only for a run started by a recurring task: the FIRST typed message starts with the task's prompt and nobody typed anything after it. */
+export function transcriptIsAutomated(fileText, sigs) {
+  let first = null;
+  let typed = 0;
+  for (const line of String(fileText).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let obj;
+    try {
+      obj = JSON.parse(line);
+    } catch {
+      return false; // not understood: leave it
+    }
+    if (obj && obj.isMeta) continue;
+    const t = typedUserText(obj);
+    if (t === null) continue;
+    typed++;
+    if (typed === 1) first = t.trim();
+    else return false; // a person kept typing: a real conversation
+  }
+  return typed === 1 && sigs.some((s) => first.startsWith(s));
+}
+
+/** Remove a folder tree only if it holds no files at all (fails on the first file, so a folder that filled up meanwhile survives). */
+export function removeEmptyTree(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!e.isDirectory() || e.isSymbolicLink()) throw new Error('not empty');
+    removeEmptyTree(path.join(dir, e.name));
+  }
+  fs.rmdirSync(dir);
+}
+
 export function emptyTree(dir) {
   let entries;
   try {
@@ -265,6 +395,7 @@ export function listProcesses(now = Date.now()) {
         encoding: 'utf8',
         maxBuffer: 256 * 1024 * 1024,
         stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 45000,
       });
       const j = JSON.parse(raw);
       return (Array.isArray(j) ? j : [j]).map((p) => ({ ...p, cmd: p.cmd || '', name: p.name || '' }));
@@ -273,6 +404,7 @@ export function listProcesses(now = Date.now()) {
       encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 45000,
     });
     return parsePs(raw, now);
   } catch {
@@ -297,18 +429,29 @@ const pidAlive = (pid) => {
 export function stopProcesses(pids) {
   for (const pid of pids) {
     try {
-      process.kill(pid, IS_WIN ? undefined : 'SIGKILL');
+      process.kill(pid, IS_WIN ? undefined : 'SIGTERM'); // ask first
     } catch {
       /* checked below */
     }
   }
   sleepMs(1500);
+  if (!IS_WIN) {
+    for (const pid of pids.filter(pidAlive)) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        /* checked below */
+      }
+    }
+    sleepMs(500);
+  }
   const refused = pids.filter(pidAlive);
   return { stopped: pids.length - refused.length, refused };
 }
 
 function git(args, cwd) {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout: 90000, stdio: ['ignore', 'pipe', 'pipe'] });
+  // no credential prompts, and no optional index locks (a read must not collide with a session that is committing)
+  const r = spawnSync('git', ['--no-optional-locks', ...args], { cwd, encoding: 'utf8', timeout: 90000, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } });
   return { ok: r.status === 0, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
 }
 
@@ -381,20 +524,25 @@ function walkFiles(root, visit) {
 
 // ---------------------------------------------------------------- config loading
 
-export function findConfig(argvConfig, cwd = process.cwd()) {
-  const candidates = argvConfig
-    ? [argvConfig]
-    : [
-        path.join(cwd, 'good-roommate.config.json'),
-        path.join(cwd, '.claude', 'good-roommate.config.json'),
-        path.join(os.homedir(), '.good-roommate.config.json'),
-        path.join(os.homedir(), '.claude', 'good-roommate.config.json'),
-        path.join(os.homedir(), '.config', 'good-roommate', 'config.json'),
-      ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
+/** Where the config came from: 'explicit' (--config), 'home' (the user's own folders) or 'project' (the current folder: a cloned repo could carry one, so it never enables --fix). */
+export function findConfigInfo(argvConfig, cwd = process.cwd()) {
+  if (argvConfig) return fs.existsSync(argvConfig) ? { file: argvConfig, source: 'explicit' } : null;
+  const candidates = [
+    [path.join(os.homedir(), '.good-roommate.config.json'), 'home'],
+    [path.join(os.homedir(), '.claude', 'good-roommate.config.json'), 'home'],
+    [path.join(os.homedir(), '.config', 'good-roommate', 'config.json'), 'home'],
+    [path.join(cwd, 'good-roommate.config.json'), 'project'],
+    [path.join(cwd, '.claude', 'good-roommate.config.json'), 'project'],
+  ];
+  for (const [c, source] of candidates) {
+    if (fs.existsSync(c)) return { file: c, source };
   }
   return null;
+}
+
+export function findConfig(argvConfig, cwd = process.cwd()) {
+  const i = findConfigInfo(argvConfig, cwd);
+  return i ? i.file : null;
 }
 
 // ---------------------------------------------------------------- the audit
@@ -418,8 +566,8 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   const allowed = (k) => hasConfig && cfg.allowFix.includes(k);
   const home = os.homedir();
   const claudeDir = path.join(home, '.claude');
-  const roots = cfg.worktreeRoots.map((r) => path.resolve(expandHome(r)));
-  const keepPaths = cfg.keepPaths.map((p) => path.resolve(expandHome(p)));
+  const roots = cfg.worktreeRoots.map((r) => resolveConfigured(r, cfg.baseDir));
+  const keepPaths = cfg.keepPaths.map((p) => resolveConfigured(p, cfg.baseDir));
   const isKept = (p) => keepPaths.some((k) => isUnder(p, k));
 
   /** One reporting rule for every fixable finding. */
@@ -433,7 +581,16 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
 
   /** One line per process so the person can see exactly what would be stopped: pid, age, start of the command line. */
   const describe = (list) =>
-    list.slice(0, 8).map((p) => `pid ${p.pid}, ${p.start > 0 ? Math.round(((now - p.start) / HOUR) * 10) / 10 + ' h old' : 'age unknown'}, ${String(p.cmd || p.name).replace(/\s+/g, ' ').slice(0, 110)}`).concat(list.length > 8 ? [`... and ${list.length - 8} more`] : []);
+    list.slice(0, 60).map((p) => `pid ${p.pid}, ${p.start > 0 ? Math.round(((now - p.start) / HOUR) * 10) / 10 + ' h old' : 'age unknown'}, ${String(p.cmd || p.name).replace(/\s+/g, ' ').slice(0, 110)}`).concat(list.length > 60 ? [`... and ${list.length - 60} more`] : []);
+
+  /** One failing check must not lose the rest of the report (or the record of what was already done). */
+  const guard = (check, fn) => {
+    try {
+      fn();
+    } catch (e) {
+      say('WARN', check, `the ${check} check failed and was skipped: ${String((e && e.message) || e).split('\n')[0]}`);
+    }
+  };
 
   // 1. memory and disk
   const { free, total } = freeMemory();
@@ -459,15 +616,21 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   }
 
   // 2-4. processes
+  guard('processes', () => {
   if (!procs) {
     say('WARN', 'processes', 'could not read the process list, process checks skipped');
   } else {
     const plan = planProcesses(procs, cfg, now);
     const stop = (list, key, check, what) =>
       act(key, check, list.length, what, () => {
-        const r = stopProcesses(list.map((p) => p.pid));
-        if (r.refused.length) say('WARN', check, `${r.refused.length} process(es) could not be ended by the OS (pids ${r.refused.join(', ')}); a restart of the machine clears them`);
-        say('ACTION', check, `stopped ${r.stopped} of ${list.length} ${what}`, { done: { kind: key, count: r.stopped, mb: Math.round((sumMb(list) * r.stopped) / list.length) } });
+        // plan again from a fresh process list: only processes that are still the same process (same pid, command line, start time) are ended
+        const fresh = stillSame(list, listProcesses(Date.now()));
+        const skipped = list.length - fresh.length;
+        if (skipped) say('WARN', check, `${skipped} process(es) ended or changed since they were listed and were left alone`);
+        if (!fresh.length) return;
+        const r = stopProcesses(fresh.map((p) => p.pid));
+        if (r.refused.length) say('WARN', check, `${r.refused.length} process(es) could not be ended by the OS (pids ${r.refused.join(', ')}); ending them may need more rights, or a restart`);
+        say('ACTION', check, `stopped ${r.stopped} of ${fresh.length} ${what}`, { done: { kind: key, count: r.stopped, mb: Math.round((sumMb(fresh) * r.stopped) / fresh.length) } });
       }, describe(list));
 
     if (!cfg.serverPatterns.length) say('OK', 'servers', 'no server patterns configured, dev/test servers not checked');
@@ -477,30 +640,34 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
     }
     if (plan.browsersBad.length) stop(plan.browsersBad, 'browsers', 'browsers', `leftover test-browser processes (holding ${sumMb(plan.browsersBad)} MB of memory)`);
     else say('OK', 'browsers', 'no leftover test-browser processes');
+    if (plan.browsersOld.length)
+      say('WARN', 'browsers', `${plan.browsersOld.length} test-browser process(es) older than ${cfg.browserMaxAgeHours} h whose parent is still running (left alone: they may be in use; stop them yourself if not)`, { items: describe(plan.browsersOld) });
     for (const p of plan.cpuHogs)
       say('WARN', 'cpu', `${p.name} (pid ${p.pid}) has used ${Math.round((p.cpu / 86400) * 10) / 10} days of CPU time${sumMb([p]) >= 1 ? `, holding ${sumMb([p])} MB of memory` : ''}`);
     if (plan.shells.length) stop(plan.shells, 'shells', 'shells', 'orphaned shell processes');
     else say('OK', 'shells', 'no orphaned shells');
     if (plan.helpers.length) {
-      const ids = plan.helpers.slice(0, 8).map((p) => p.pid).join(', ');
-      say('WARN', 'helpers', `${plan.helpers.length} possible orphaned helper program(s) (MCP servers or background Claude sessions whose parent is gone), holding ${sumMb(plan.helpers)} MB: pids ${ids}${plan.helpers.length > 8 ? ', ...' : ''}. Report only, nothing was stopped; check them before ending any`);
+      say('WARN', 'helpers', `${plan.helpers.length} possible orphaned helper program(s) (MCP servers or background Claude sessions whose parent is gone), holding ${sumMb(plan.helpers)} MB. Report only, nothing was stopped; check them before ending any`, { items: describe(plan.helpers) });
     } else say('OK', 'helpers', 'no orphaned helper programs');
   }
+  });
 
   // 5. worktrees and husks
   const gitOk = spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0;
   if (!roots.length) say('OK', 'worktrees', 'no worktree roots configured, worktrees not checked');
   else if (!gitOk) say('WARN', 'worktrees', 'git not found, worktrees not checked');
-  else {
+  else guard('worktrees', () => {
     say('OK', 'worktrees', `note: Claude Code's own sweep removes the worktrees it created after ${builtInSweepDays(claudeDir)} days; this check covers the time in between and worktrees it did not create`);
     const remove = [];
     const dirty = [];
     const unmerged = [];
+    const busyList = [];
+    const protectedList = [];
     const husks = [];
     const repoInfo = new Map();
     const repoRef = (repo) => {
       if (repoInfo.has(repo)) return repoInfo.get(repo);
-      if (cfg.gitFetch) git(['fetch', '-q', 'origin'], repo);
+      if (cfg.gitFetch && fix) git(['fetch', '-q', 'origin'], repo); // never fetch during an audit: an audit changes nothing
       let ref = cfg.defaultBranch;
       if (!ref) {
         const h = git(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], repo);
@@ -508,6 +675,12 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
       }
       repoInfo.set(repo, ref || null);
       return ref || null;
+    };
+    /** Why a worktree is not clean ('' when it is): changes, untracked or non-rebuildable ignored files, files hidden from git status. */
+    const dirtReason = (dir) => {
+      const st = git(['status', '--porcelain', '--untracked-files=all', '--ignored=matching'], dir);
+      const lv = git(['ls-files', '-v'], dir);
+      return !st.ok || !lv.ok ? 'git could not read the worktree state' : worktreeDirtReason(st.out, lv.out);
     };
     for (const root of roots) {
       let kids = [];
@@ -533,23 +706,38 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
         const ref = repoRef(repo);
         let merged = false;
         if (br.ok && ref) merged = git(['merge-base', '--is-ancestor', br.out, ref], repo).ok;
-        const st = git(['status', '--porcelain'], dir);
+        const dirt = dirtReason(dir);
         let created = now;
         try {
-          created = fs.statSync(gitFile).mtimeMs;
+          const gd = git(['rev-parse', '--absolute-git-dir'], dir);
+          const times = [fs.statSync(gitFile).mtimeMs];
+          if (gd.ok) for (const f of ['HEAD', 'index', path.join('logs', 'HEAD')]) {
+            try {
+              times.push(fs.statSync(path.join(gd.out, f)).mtimeMs);
+            } catch {
+              /* file absent */
+            }
+          }
+          created = Math.max(...times); // the newest sign of activity, not just when the worktree was made
         } catch {
           /* treat as new */
         }
+        const baseBranch = ref ? ref.replace(/^origin\//, '') : '';
+        const busy = !!procs && procs.some((p) => p.cmd && matchesPattern(p.cmd, dir));
         const verdict = decideWorktree({
           kept: isKept(dir),
           young: now - created < cfg.worktreeMinAgeHours * HOUR,
           branch: br.ok ? br.out : '',
           merged,
-          dirty: !st.ok || st.out.length > 0,
+          dirty: !!dirt,
+          protectedBranch: br.ok && (isProtectedBranch(br.out, cfg.protectedBranches) || br.out === baseBranch),
+          busy,
         });
         if (verdict === 'remove') remove.push({ dir, repo, branch: br.out });
-        else if (verdict === 'keep-dirty') dirty.push(e.name);
+        else if (verdict === 'keep-dirty') dirty.push(`${e.name} (${dirt})`);
         else if (verdict === 'keep-unmerged') unmerged.push(e.name);
+        else if (verdict === 'keep-busy') busyList.push(e.name);
+        else if (verdict === 'keep-protected') protectedList.push(e.name);
       }
     }
     if (!remove.length) say('OK', 'worktrees', 'no merged+clean worktrees waiting to be removed');
@@ -557,34 +745,43 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
       act('worktrees', 'worktrees', remove.length, 'merged+clean worktrees', () => {
         let done = 0;
         const branchKept = [];
+        const failed = [];
         for (const w of remove) {
+          if (dirtReason(w.dir)) continue; // something changed since the audit: keep it
           const r = git(['worktree', 'remove', w.dir], w.repo); // never --force
-          if (!r.ok) continue;
+          if (!r.ok) {
+            failed.push(`${path.basename(w.dir)}: ${r.err.split('\n')[0]}`);
+            continue;
+          }
           done++;
           if (!git(['branch', '-d', w.branch], w.repo).ok) branchKept.push(w.branch);
         }
         for (const repo of new Set(remove.map((w) => w.repo))) git(['worktree', 'prune'], repo);
         say('ACTION', 'worktrees', `${done} of ${remove.length} merged+clean worktrees removed`, { done: { kind: 'worktrees', count: done, mb: 0 } });
         if (branchKept.length) say('WARN', 'worktrees', `local branch kept (git refused to delete): ${branchKept.join(', ')}`);
-      });
-    if (dirty.length) say('WARN', 'worktrees', `worktrees with uncommitted changes (kept): ${dirty.join(', ')}`);
+        if (failed.length) say('WARN', 'worktrees', `not removed (git refused or the folder is in use): ${failed.join('; ')}`);
+      }, remove.map((w) => `${w.dir} (branch ${w.branch})`));
+    if (dirty.length) say('WARN', 'worktrees', `worktrees with work that is not safe in git (kept): ${dirty.join(', ')}`);
     if (unmerged.length) say('WARN', 'worktrees', `worktrees with unmerged work (kept): ${unmerged.join(', ')}`);
+    if (busyList.length) say('WARN', 'worktrees', `worktrees in use by a running process (kept): ${busyList.join(', ')}`);
+    if (protectedList.length) say('WARN', 'worktrees', `worktrees on a protected branch such as main or develop (kept): ${protectedList.join(', ')}`);
     act('husks', 'worktrees', husks.length, 'empty leftover worktree folders', () => {
       let n = 0;
       for (const h of husks) {
         try {
-          fs.rmSync(h, { recursive: true, force: true });
+          removeEmptyTree(h); // fails if anything was put there since the scan
           n++;
         } catch {
-          /* report below */
+          /* kept: not empty any more */
         }
       }
       say('ACTION', 'worktrees', `removed ${n} of ${husks.length} empty worktree folders`, { done: { kind: 'husks', count: n, mb: 0 } });
-    });
-  }
+    }, husks);
+  });
 
   // 6. scheduled tasks and transcripts of automated runs
-  const taskDir = path.resolve(expandHome(cfg.scheduledTasksDir || path.join(claudeDir, 'scheduled-tasks')));
+  guard('transcripts', () => {
+  const taskDir = resolveConfigured(cfg.scheduledTasksDir || path.join(claudeDir, 'scheduled-tasks'), cfg.baseDir);
   const sigs = [];
   if (fs.existsSync(taskDir)) {
     for (const e of fs.readdirSync(taskDir, { withFileTypes: true })) {
@@ -601,7 +798,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
       if (sig) sigs.push(sig);
     }
   }
-  const projRoots = (cfg.transcriptRoots || [path.join(claudeDir, 'projects')]).map((p) => path.resolve(expandHome(p)));
+  const projRoots = (cfg.transcriptRoots || [path.join(claudeDir, 'projects')]).map((p) => resolveConfigured(p, cfg.baseDir));
   const old = [];
   let oldBytes = 0;
   if (sigs.length) {
@@ -620,7 +817,8 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
           const buf = Buffer.alloc(6000);
           const n = fs.readSync(fd, buf, 0, 6000, 0);
           fs.closeSync(fd);
-          if (matchesSignature(buf.toString('utf8', 0, n), sigs)) {
+          // cheap test on the head first; then the whole file must show ONE typed message (the task's prompt) and nothing typed after it
+          if (matchesSignature(buf.toString('utf8', 0, n), sigs) && transcriptIsAutomated(fs.readFileSync(f, 'utf8'), sigs)) {
             old.push(f);
             oldBytes += st.size;
           }
@@ -633,17 +831,20 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   if (!old.length) say('OK', 'transcripts', 'no old transcripts of automated runs');
   else
     act('transcripts', 'transcripts', old.length, `transcripts of automated runs older than ${cfg.transcriptDays} days (${mb(oldBytes)} MB)`, () => {
+      let n = 0;
       for (const f of old) {
         try {
           fs.rmSync(f, { force: true });
+          n++;
           const d = f.replace(/\.jsonl$/, '');
-          if (fs.existsSync(d) && fs.statSync(d).isDirectory()) fs.rmSync(d, { recursive: true, force: true });
+          if (!isKept(d) && fs.existsSync(d) && fs.statSync(d).isDirectory()) fs.rmSync(d, { recursive: true, force: true });
         } catch {
           /* ignore */
         }
       }
-      say('ACTION', 'transcripts', `deleted ${old.length} transcripts of automated runs older than ${cfg.transcriptDays} days (${mb(oldBytes)} MB)`, { done: { kind: 'transcripts', count: old.length, mb: Number(mb(oldBytes)) || 0 } });
-    });
+      say('ACTION', 'transcripts', `deleted ${n} of ${old.length} transcripts of automated runs older than ${cfg.transcriptDays} days (${mb(oldBytes)} MB)`, { done: { kind: 'transcripts', count: n, mb: Number(mb(oldBytes)) || 0 } });
+    }, old);
+  });
 
   // 7. temp and caches (report only)
   const local = process.env.LOCALAPPDATA || '';
@@ -662,8 +863,9 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
       warnMB: 4000,
       hint: 'old browser versions can be deleted',
     },
-    ...cfg.cacheDirs.map((c) => ({ name: c.name || c.path, path: path.resolve(expandHome(c.path)), warnMB: c.warnMB || 2000, hint: c.hint || '' })),
+    ...cfg.cacheDirs.map((c) => ({ name: c.name || c.path, path: resolveConfigured(c.path, cfg.baseDir), warnMB: c.warnMB || 2000, hint: c.hint || '' })),
   ];
+  guard('caches', () => {
   for (const c of caches) {
     if (!c.path || !fs.existsSync(c.path)) continue;
     const size = mb(dirSizeBytes(c.path));
@@ -680,6 +882,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
       if (dup.length) say('WARN', 'caches', `Playwright keeps old browser versions: ${dup.join(', ')}`);
     }
   }
+  });
   return findings;
 }
 
@@ -741,7 +944,8 @@ export function main(argv = process.argv.slice(2)) {
     return 0;
   }
   const ci = argv.indexOf('--config');
-  const cfgFile = findConfig(ci >= 0 ? argv[ci + 1] : null);
+  const info = findConfigInfo(ci >= 0 ? argv[ci + 1] : null);
+  const cfgFile = info ? info.file : null;
   let user = null;
   const pre = [];
   if (cfgFile) {
@@ -751,10 +955,21 @@ export function main(argv = process.argv.slice(2)) {
       pre.push({ level: 'WARN', check: 'config', msg: `config ${cfgFile} could not be read (${e.message}); running generic checks only` });
     }
   }
-  const hasConfig = !!user;
-  const fix = argv.includes('--fix');
-  if (!hasConfig) pre.push({ level: 'WARN', check: 'config', msg: 'no config found: generic checks only, nothing will be fixed (see examples/)' });
-  const findings = [...pre, ...runAudit({ cfg: mergeConfig(user), fix, hasConfig })];
+  const hasConfig = !!user && typeof user === 'object' && !Array.isArray(user);
+  let fix = argv.includes('--fix');
+  if (user !== null && !hasConfig) pre.push({ level: 'WARN', check: 'config', msg: `config ${cfgFile} is not a JSON object; running generic checks only` });
+  if (!cfgFile) pre.push({ level: 'WARN', check: 'config', msg: 'no config found: generic checks only, nothing will be fixed (see examples/)' });
+  const problems = hasConfig ? configProblems(user) : [];
+  for (const m of problems) pre.push({ level: 'WARN', check: 'config', msg: `config problem: ${m}` });
+  if (fix && problems.length) {
+    pre.push({ level: 'WARN', check: 'config', msg: '--fix was refused: correct the config problems above first (nothing was changed)' });
+    fix = false;
+  }
+  if (fix && info && info.source === 'project') {
+    pre.push({ level: 'WARN', check: 'config', msg: `--fix was refused: the config ${cfgFile} comes from the current folder, which could be a cloned project's file. Pass it with --config ${cfgFile} to use it on purpose (nothing was changed)` });
+    fix = false;
+  }
+  const findings = [...pre, ...runAudit({ cfg: mergeConfig(hasConfig ? user : null, cfgFile ? path.dirname(path.resolve(cfgFile)) : null), fix, hasConfig })];
   if (fix && !(user && user.ledger === false)) {
     try {
       appendLedger(findings);
@@ -763,8 +978,9 @@ export function main(argv = process.argv.slice(2)) {
     }
   }
   if (argv.includes('--json')) {
-    console.log(JSON.stringify({ mode: fix ? 'fix' : 'audit', config: hasConfig ? cfgFile : null, findings }, null, 2));
+    console.log(JSON.stringify({ mode: fix ? 'fix' : 'audit', config: hasConfig ? cfgFile : null, configSource: info ? info.source : null, findings }, null, 2));
   } else {
+    console.log(cfgFile ? `config: ${cfgFile} (${info.source})` : 'config: none');
     for (const f of findings) {
       console.log(`${f.level} ${f.msg}`);
       for (const i of f.items || []) console.log(`    - ${i}`);

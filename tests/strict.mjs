@@ -72,12 +72,21 @@ try {
   const servers = [run(process.execPath, `${MARK}-dev1`), run(process.execPath, `${MARK}-dev2`), run(process.execPath, `${MARK}-dev3`)];
   const kept = run(process.execPath, `${MARK}-dev-keepme`);
   const lookalike = run(process.execPath, `unrelated-app-${id}`);
-  const browsers = [run(fakeBrowser, `ms-playwright-${MARK}-a`), run(fakeBrowser, `ms-playwright-${MARK}-b`)];
+  // a leftover browser has lost its parent: start it through a launcher that exits straight away
+  const runOrphan = (exe, marker) => {
+    const code = `const {spawn}=require('child_process');const c=spawn(process.argv[1],['-e',${JSON.stringify(hog)},process.argv[2]],{detached:true,stdio:'ignore',windowsHide:true});c.unref();console.log(c.pid)`;
+    const r = spawnSync(process.execPath, ['-e', code, exe, marker], { encoding: 'utf8' });
+    const pid = Number((r.stdout || '').trim());
+    pids.push(pid);
+    return pid;
+  };
+  const browsers = [runOrphan(fakeBrowser, `ms-playwright-${MARK}-a`), runOrphan(fakeBrowser, `ms-playwright-${MARK}-b`)];
+  const liveParentBrowser = run(fakeBrowser, `ms-playwright-${MARK}-c`); // its parent (this harness) is alive: possibly in use
   sleep(3000);
   const memBefore = os.freemem();
 
   const cfgFile = path.join(R, 'cfg.json');
-  const cfg = { worktreeRoots: [WT], serverPatterns: [MARK], keepProcessPatterns: ['keepme'], serverMaxAgeHours: 0.00005, browserPatterns: [`ms-playwright-${MARK}`], browserMaxAgeHours: 0.00005,
+  const cfg = { worktreeRoots: [WT], serverPatterns: [MARK], keepProcessPatterns: ['keepme'], serverMaxAgeHours: 0.00005, browserPatterns: [`ms-playwright-${MARK}`], browserMaxAgeHours: 0.00005, orphanGraceMinutes: 0.01,
     keepPaths: [w.kept], allowFix: ['servers', 'browsers', 'worktrees', 'husks', 'transcripts'], worktreeMinAgeHours: 0, transcriptDays: 3, defaultBranch: 'main', gitFetch: false, scheduledTasksDir: path.join(claude, 'scheduled-tasks') };
   fs.writeFileSync(cfgFile, JSON.stringify(cfg));
   const env = { ...process.env, USERPROFILE: HOME, HOME, HOMEDRIVE: path.parse(HOME).root.slice(0, 2), HOMEPATH: HOME.slice(2) };
@@ -110,7 +119,8 @@ try {
   check('SERVERS: all 3 matching stale servers stopped', servers.every((p) => !alive(p)));
   check('SERVERS: keep-listed server survives', alive(kept));
   check('SERVERS: unrelated look-alike process survives', alive(lookalike));
-  check('BROWSERS: both leftover stand-in browsers stopped', browsers.every((p) => !alive(p)));
+  check('BROWSERS: both orphaned stand-in browsers stopped', browsers.every((p) => !alive(p)));
+  check('BROWSERS: an old browser whose parent is still running is left alone (it may be in use)', alive(liveParentBrowser));
   const exists = (p) => fs.existsSync(p);
   check('WORKTREE merged+clean removed', !exists(w.merged));
   check('WORKTREE with spaces/unicode in its name, merged+clean, removed', !exists(w.spaces));

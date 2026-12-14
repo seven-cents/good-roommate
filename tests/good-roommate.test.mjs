@@ -144,7 +144,7 @@ test('servers: no patterns means nothing is matched', () => {
   assert.equal(p.serversAll.length, 0);
 });
 
-test('browsers: old, or parent gone after the grace period', () => {
+test('browsers: only parent-gone ones are leftovers; old ones with a live parent are report-only', () => {
   const cfg = mergeConfig({ browserMaxAgeHours: 2 });
   const pw = (o) => proc({ name: 'chrome.exe', cmd: 'x\\ms-playwright\\chromium', ...o });
   const procs = [
@@ -155,7 +155,9 @@ test('browsers: old, or parent gone after the grace period', () => {
     pw({ pid: 14, ppid: 999, start: now - 60e3 }), // parent gone but brand new
     proc({ pid: 15, name: 'chrome.exe', cmd: 'chrome user browser', start: now - 99 * H }), // user's own, no pattern
   ];
-  assert.deepEqual(planProcesses(procs, cfg, now, 9999).browsersBad.map((x) => x.pid), [11, 13]);
+  const plan = planProcesses(procs, cfg, now, 9999);
+  assert.deepEqual(plan.browsersBad.map((x) => x.pid), [13]);
+  assert.deepEqual(plan.browsersOld.map((x) => x.pid), [11]); // reported, never stopped: its parent is alive and it may be in use
 });
 
 test('browsers: keep-list wins', () => {
@@ -310,7 +312,7 @@ test('real git sandbox: merged+clean worktree removed, dirty and unmerged kept',
     const cfg = mergeConfig({ worktreeRoots: [roots], allowFix: ['worktrees'], worktreeMinAgeHours: 0, defaultBranch: 'main' });
     const audit = runAudit({ cfg, fix: false, procs: [] });
     assert.ok(audit.some((x) => /1 merged\+clean worktrees would be cleaned/.test(x.msg)), JSON.stringify(audit));
-    assert.ok(audit.some((x) => /uncommitted changes \(kept\): merged-dirty/.test(x.msg)));
+    assert.ok(audit.some((x) => /not safe in git \(kept\): merged-dirty/.test(x.msg)));
     assert.ok(audit.some((x) => /unmerged work \(kept\): unmerged/.test(x.msg)));
     assert.ok(fs.existsSync(path.join(roots, 'merged-clean')));
     runAudit({ cfg, fix: true, procs: [] });
