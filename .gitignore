@@ -1,3 +1,4 @@
 node_modules/
 good-roommate.config.json
 !examples/good-roommate.config.json
+promo/out/

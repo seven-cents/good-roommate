@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+:root{--bg:#0a0c10;--panel:#12151c;--line:#232938;--text:#f2f4f8;--muted:#8a93a6;--amber:#ffb454;--red:#ff5f6d;--green:#4ade80;--accent:#7cc4ff}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-family:Inter,sans-serif;color:var(--text)}
+#root{position:relative;width:1080px;height:1920px;background:radial-gradient(900px 700px at 50% 20%,#16213a 0,transparent 70%),radial-gradient(700px 600px at 80% 100%,#1a1230 0,transparent 70%),var(--bg)}
+.scene{position:absolute;inset:0}
+.sc{position:absolute;inset:0;padding:150px 80px;display:flex;flex-direction:column;justify-content:center}
+h1{font-size:128px;line-height:1.04;font-weight:900;letter-spacing:-4px}
+h2{font-size:92px;line-height:1.06;font-weight:900;letter-spacing:-3px}
+.sub{font-size:44px;color:var(--muted);margin-top:36px;line-height:1.3}
+.amber{color:var(--amber)}.red{color:var(--red)}.green{color:var(--green)}.acc{color:var(--accent)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:80px}
+.tile{background:var(--panel);border:2px solid var(--line);border-radius:28px;height:200px;display:flex;align-items:center;gap:26px;padding:0 36px;font-size:42px;font-weight:700}
+.tile i{font-style:normal;font-size:60px;color:var(--accent)}
+.chip{background:var(--panel);border:2px solid var(--line);border-radius:30px;padding:36px 44px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:center}
+.chip b{font-size:52px;font-weight:700}
+.chip small{display:block;font-size:30px;color:var(--muted);margin-top:6px;font-weight:400}
+.chip .n{font-size:56px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:20px}
+.dot{width:28px;height:28px;border-radius:50%;background:var(--amber)}
+.strikew{position:relative;display:inline-block}
+.strikeline{position:absolute;left:-6px;right:-6px;top:55%;height:12px;background:var(--red);border-radius:6px;transform-origin:left}
+.term{background:#0d1017;border:2px solid var(--line);border-radius:28px;overflow:hidden}
+.bar{height:64px;background:#171b25;display:flex;align-items:center;gap:12px;padding:0 26px;border-bottom:2px solid var(--line)}
+.bar i{width:20px;height:20px;border-radius:50%;background:#2a3042;display:block}
+.bar em{margin-left:16px;font-style:normal;color:var(--muted);font:500 28px "JetBrains Mono",monospace}
+.body{padding:36px 40px;font:500 34px/1.5 "JetBrains Mono",monospace;white-space:pre}
+.tag{display:inline-block;min-width:150px;font-weight:700}
+.ok{color:var(--green)}.warn{color:var(--amber)}.act{color:var(--accent)}
+.hl{background:#ffb45422;border-radius:8px;padding:0 6px;box-shadow:0 0 0 2px #ffb45455}
+.glow{color:var(--amber);text-shadow:0 0 30px #ffb454aa}
+.cmd{color:var(--muted)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:70px}
+.stat{background:var(--panel);border:2px solid var(--line);border-radius:30px;padding:44px 36px}
+.stat b{display:block;font-size:112px;font-weight:900;letter-spacing:-3px}
+.stat span{font-size:34px;color:var(--muted)}
+.meter{margin-top:60px;height:26px;border-radius:13px;background:var(--panel);border:2px solid var(--line);overflow:hidden}
+.meter div{height:100%;width:94%;background:linear-gradient(90deg,var(--green),var(--amber),var(--red));transform-origin:left}
+.mlabel{display:flex;justify-content:space-between;font-size:30px;color:var(--muted);margin-top:16px}
+.logo{display:flex;align-items:center;gap:26px;margin-bottom:46px}
+.mark{width:104px;height:104px;border-radius:28px;background:linear-gradient(145deg,#7cc4ff,#4a7bff);display:flex;align-items:center;justify-content:center;font-size:62px;color:#06101f;font-weight:900}
+.logo b{font-size:84px;letter-spacing:-3px;font-weight:900}
+.badge{display:flex;align-items:center;gap:24px;background:var(--panel);border:2px solid var(--line);border-radius:26px;padding:28px 34px;margin-top:22px;font-size:42px;font-weight:700}
+.badge i{font-style:normal;width:62px;height:62px;border-radius:50%;background:#4ade8026;color:var(--green);display:flex;align-items:center;justify-content:center;font-size:36px}
+.free{align-self:flex-start;background:var(--green);color:#04210f;font-size:150px;font-weight:900;padding:10px 70px;border-radius:200px;letter-spacing:-4px}
+.facts{margin-top:60px;font-size:54px;font-weight:700;line-height:1.5}
+.final{align-items:center;text-align:center}
+.final .logo{justify-content:center}
+.q{font-size:100px;font-weight:900;line-height:1.1;letter-spacing:-3px}
+.q em{font-style:normal;color:var(--accent)}
+.cap{position:absolute;left:100px;right:100px;bottom:230px;text-align:center;font-size:46px;font-weight:700;line-height:1.25;text-shadow:0 4px 24px #000}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="39" data-width="1080" data-height="1920">
+
+<div id="s1" class="scene clip" data-start="0" data-duration="4" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <h1>Your AI coding agent is really good at <span class="acc">starting</span> things.</h1>
+  <div class="tiles">
+    <div class="tile"><i>▶</i>Dev server</div><div class="tile"><i>◐</i>Test browser</div>
+    <div class="tile"><i>⑂</i>Worktree</div><div class="tile"><i>⏱</i>Scheduled run</div>
+  </div></div></div>
+
+<div id="s2" class="scene clip" data-start="4" data-duration="5" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <div class="chip"><div><b>Dev servers</b><small>started, never stopped</small></div><span class="n"><span class="dot"></span>running</span></div>
+  <div class="chip"><div><b>Test browsers</b><small>still running</small></div><span class="n"><span class="dot"></span>running</span></div>
+  <div class="chip"><div><b>Git worktrees</b><small>full copies of the project</small></div><span class="n"><span class="dot"></span>running</span></div>
+  <div class="chip"><div><b>Scheduled runs</b><small>one leftover session each</small></div><span class="n"><span class="dot"></span>running</span></div>
+  </div></div>
+
+<div id="s3" class="scene clip" data-start="9" data-duration="4" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <h1>It is not so good at <span class="strikew red">stopping<span class="strikeline"></span></span> them.</h1>
+  <div class="sub">Nothing crashes. Things just pile up quietly.</div></div></div>
+
+<div id="s4" class="scene clip" data-start="13" data-duration="6" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <div class="term"><div class="bar"><i></i><i></i><i></i><em>audit</em></div><div class="body">
+<div class="l cmd">$ good-roommate</div><div class="l"><span class="tag ok">OK</span>free memory 5 of 16 GB</div><div class="l"><span class="tag warn">WARN</span><span class="hl">3 leftover test browsers</span></div><div class="l"><span class="tag warn">WARN</span>browser pid 28172</div><div class="l">       used <span class="glow">21.8 days</span> of CPU</div><div class="l"><span class="tag warn">WARN</span>browser pid 27844</div><div class="l">       used <span class="glow">21.8 days</span> of CPU</div><div class="l"><span class="tag warn">WARN</span>browser pid 28472</div><div class="l">       used <span class="glow">21.7 days</span> of CPU</div></div></div>
+  <div class="sub" id="s4sub" style="text-align:center">Still running. Nobody asked them to.</div></div></div>
+
+<div id="s5" class="scene clip" data-start="19" data-duration="5" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <h2>The machine is slow and nobody knows why.</h2>
+  <div class="stats">
+    <div class="stat"><b class="amber" data-to="463" data-dec="0">0</b><span>old session transcripts</span></div>
+    <div class="stat"><b class="amber" data-to="2.2" data-dec="1">0</b><span>GB old browser copies</span></div>
+    <div class="stat"><b class="amber" data-to="1.1" data-dec="1">0</b><span>GB of old history</span></div>
+    <div class="stat"><b class="red" data-to="3" data-dec="0">0</b><span>stuck browsers</span></div>
+  </div>
+  <div class="meter"><div></div></div><div class="mlabel"><span>Fresh</span><span>Fan never stops</span></div></div></div>
+
+<div id="s6" class="scene clip" data-start="24" data-duration="7" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <div class="logo"><div class="mark">G</div><b>Good Roommate</b></div>
+  <div class="term"><div class="bar"><i></i><i></i><i></i><em>audit</em></div><div class="body" style="font-size:30px">
+<div class="l"><span class="tag act">ACTION</span>3 test browsers</div><div class="l"><span class="tag act">ACTION</span>merged, clean worktrees</div><div class="l"><span class="tag act">ACTION</span>13 old automated transcripts</div><div class="l"><span class="tag warn">WARN</span>unsaved work in 1 worktree: kept</div></div></div>
+  <div class="badge"><i>✓</i>Audit first. Changes nothing</div>
+  <div class="badge"><i>✓</i>Unsaved work is never touched</div>
+  <div class="badge"><i>✓</i>Only cleans what you allow</div></div></div>
+
+<div id="s7" class="scene clip" data-start="31" data-duration="3" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <div class="free">FREE</div>
+  <div class="facts"><div>1 skill</div><div>0 dependencies</div><div style="color:var(--muted)">No account. No signup.</div></div></div></div>
+
+<div id="s8" class="scene clip" data-start="34" data-duration="5" data-track-index="0" data-track-kind="graphics"><div class="sc final">
+  <div class="logo"><div class="mark">G</div><b>Good Roommate</b></div>
+  <div class="q">Ask your <em>Claude</em> agent if <em>Good Roommate</em> could help your workflow.</div></div></div>
+
+<div data-track-kind="captions" style="position:absolute;inset:0">
+  <div id="c1" class="cap clip" data-start="0" data-duration="4" data-track-index="1">Your AI coding agent is really good at starting things.</div>
+  <div id="c2" class="cap clip" data-start="4" data-duration="5" data-track-index="1">Dev servers. Test browsers. Git worktrees. Scheduled runs.</div>
+  <div id="c3" class="cap clip" data-start="9" data-duration="4" data-track-index="1">It is not so good at stopping them.</div>
+  <div id="c4" class="cap clip" data-start="13" data-duration="6" data-track-index="1">I ran one check. Three test browsers, each with 21 days of CPU time. Still running.</div>
+  <div id="c5" class="cap clip" data-start="19" data-duration="5" data-track-index="1">Hundreds of idle sessions. Gigabytes of old copies. The machine is slow and nobody knows why.</div>
+  <div id="c6" class="cap clip" data-start="24" data-duration="7" data-track-index="1">Good Roommate finds exactly that mess. One line per finding. It changes nothing until you say so, and it never touches unsaved work.</div>
+  <div id="c7" class="cap clip" data-start="31" data-duration="3" data-track-index="1">It's a free skill. No dependencies.</div>
+</div>
+</div>
+
+<script>
+window.__timelines = window.__timelines || {};
+const tl = gsap.timeline({ paused: true });
+const Q = (s) => [...document.querySelectorAll(s)];
+const pop = (els, t, step) => Q(els).forEach((e, i) => tl.fromTo(e, { opacity: 0, y: 40, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.4)" }, t + i * step));
+// scene fades (on the inner wrapper, never on the clip)
+[[ "s1",0,4 ],[ "s2",4,5 ],[ "s3",9,4 ],[ "s4",13,6 ],[ "s5",19,5 ],[ "s6",24,7 ],[ "s7",31,3 ],[ "s8",34,5 ]].forEach(([id, s, d]) => {
+  const w = `#${id} .sc`;
+  tl.fromTo(w, { opacity: 0 }, { opacity: 1, duration: 0.3 }, s);
+  if (id !== "s8") tl.to(w, { opacity: 0, duration: 0.3 }, s + d - 0.32);
+});
+[["c1",0,4],["c2",4,5],["c3",9,4],["c4",13,6],["c5",19,5],["c6",24,7],["c7",31,3]].forEach(([id, s, d]) => {
+  tl.fromTo("#" + id, { opacity: 0 }, { opacity: 1, duration: 0.25 }, s);
+  tl.to("#" + id, { opacity: 0, duration: 0.25 }, s + d - 0.27);
+});
+// s1
+tl.fromTo("#s1 h1", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.1);
+pop("#s1 .tile", 0.5, 0.3);
+// s2
+pop("#s2 .chip", 4.1, 0.7);
+Q("#s2 .dot").forEach((d, i) => tl.fromTo(d, { opacity: 1, scale: 1 }, { opacity: 0.25, scale: 0.7, duration: 0.6, repeat: 3, yoyo: true, ease: "sine.inOut" }, 4.8 + i * 0.7 - 0.2));
+// s3
+tl.fromTo("#s3 h1", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 9.05);
+tl.fromTo("#s3 .strikeline", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power2.out" }, 9.9);
+tl.fromTo("#s3 .sub", { opacity: 0 }, { opacity: 1, duration: 0.5 }, 10.6);
+// s4
+tl.fromTo("#s4 .term", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5 }, 13.05);
+[0.3,0.9,1.3,2.0,2.1,2.9,3.0,3.8,3.9].forEach((d, i) => tl.fromTo(Q("#s4 .l")[i], { opacity: 0 }, { opacity: 1, duration: 0.05 }, 13 + d));
+tl.fromTo("#s4sub", { opacity: 0 }, { opacity: 1, duration: 0.5 }, 16.4);
+// s5
+tl.fromTo("#s5 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 19.05);
+pop("#s5 .stat", 19.3, 0.3);
+Q("#s5 b").forEach((b, i) => {
+  const o = { v: 0 }, to = +b.dataset.to, dec = +b.dataset.dec;
+  tl.to(o, { v: to, duration: 1.6, ease: "power3.out", onUpdate: () => { b.textContent = o.v.toFixed(dec); } }, 19.3 + i * 0.3);
+});
+tl.fromTo("#s5 .meter div", { scaleX: 0 }, { scaleX: 1, duration: 3.5, ease: "power2.out" }, 20.4);
+// s6
+pop("#s6 .logo", 24.05, 0);
+tl.fromTo("#s6 .term", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5 }, 24.3);
+[0.9,1.3,1.7,2.1].forEach((d, i) => tl.fromTo(Q("#s6 .l")[i], { opacity: 0 }, { opacity: 1, duration: 0.05 }, 24 + d));
+[2.6,3.6,4.6].forEach((d, i) => tl.fromTo(Q("#s6 .badge")[i], { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 24 + d));
+// s7
+tl.fromTo("#s7 .free", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2)" }, 31.1);
+Q("#s7 .facts div").forEach((e, i) => tl.fromTo(e, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4 }, 31.5 + i * 0.3));
+// s8
+pop("#s8 .logo", 34.1, 0);
+tl.fromTo("#s8 .q", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 34.4);
+window.__timelines["main"] = tl;
+tl.seek(0);
+</script>
+</body>
+</html>
