@@ -1,6 +1,6 @@
 # Video source (HyperFrames)
 
-`index.html` is the same ad as `../ad.html`, written as a HyperFrames composition (HTML rendered to MP4, 1080x1920, 30 fps, 39 s).
+`index.html` is the ad, written as a HyperFrames composition (HTML rendered to MP4, 1080x1920, 30 fps, 39 s).
 
 Render (needs Node 22.19+ and FFmpeg):
 

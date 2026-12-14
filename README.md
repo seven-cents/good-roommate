@@ -1,12 +1,14 @@
+<p align="center"><img src="logo/mark.svg" width="96" alt="Good Roommate logo"></p>
+
 # Good Roommate
 
-**A tidy-up tool for people who build with AI coding agents.**
+**Teach your AI coding agent to be a good roommate.**
 
-Claude Code, Cursor and friends are great at starting things: dev servers, test browsers, git worktrees, scheduled runs. They are not great at stopping them. After a few weeks your machine has hundreds of idle sessions, dozens of forgotten preview servers, gigabytes of old worktrees, and a headless browser that has been burning CPU since last month. Everything gets slow and nobody knows why.
+Claude Code, Cursor and friends share your computer with everything else you run. They are great at starting things: dev servers, test browsers, git worktrees, scheduled runs. They are terrible at stopping them. Like a bad roommate, they leave dishes in the sink (servers), lights on (browsers burning CPU for weeks) and boxes in the hallway (old copies of your project). After a few weeks everything is slow and nobody knows why.
 
-Good Roommate looks for exactly that mess, tells you in one line per finding, and (only if you allow it) cleans up the safe parts.
+Good Roommate is a skill that is more than a cleanup tool: it is a habit. The agent keeps a list of what it starts, stops it before finishing, shares the machine and never touches what is not its own. For everything the habit missed, a built-in audit finds the leftovers and (only if you allow it) cleans the safe parts.
 
-- Zero dependencies. Node.js 18+. Windows, macOS, Linux.
+- Zero dependencies. Node.js 18+.
 - **Audit first.** The default run changes nothing.
 - **Config-driven.** It only touches what your config names.
 

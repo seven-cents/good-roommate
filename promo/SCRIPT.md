@@ -1,34 +1,35 @@
-# TikTok promo: script and shot list (about 38 seconds, 9:16)
+# TikTok promo: script and shot list (about 39 seconds, 9:16)
 
-Read at a relaxed, slightly dry pace. About 95 spoken words. Numbers on screen come from a real first audit; say them exactly as shown.
+Idea: an AI agent is a terrible roommate. Good Roommate is not a cleanup tool, it is a habit.
+Read at a relaxed, slightly dry pace, about 105 words. Numbers on screen come from a real first audit; say them exactly as shown.
 
 | Time | Voiceover | On screen |
 |---|---|---|
-| 0:00-0:04 | "Your AI coding agent is really good at starting things." | Large headline. Tiles for server, browser, worktree, schedule pop in one by one. |
-| 0:04-0:09 | "Dev servers. Test browsers. Git worktrees. Scheduled runs." | Four labeled chips, each with a pulsing "running" light (no invented numbers). |
-| 0:09-0:13 | "It is not so good at stopping them." | The word "stopping" turns red and gets struck through. |
-| 0:13-0:19 | "I ran one check. Three test browsers, each one with twenty-one days of CPU time. Still running." | Terminal audit card. Three WARN lines highlight, "21.8 days" glows. |
-| 0:19-0:24 | "Hundreds of idle sessions. Gigabytes of old copies. The machine is slow and nobody knows why." | Four stats count up (real first-audit numbers): 463 old session transcripts, 2.2 GB old browser copies, 1.1 GB old history, 3 stuck browsers. |
-| 0:24-0:31 | "Good Roommate finds exactly that mess. One line per finding. It changes nothing until you say so, and it never touches unsaved work." | Logo. Audit output with ACTION lines. Three badges slide in: Audit first, Unsaved work is never touched, Only what you allow. |
-| 0:31-0:34 | "It's a free skill. No dependencies." | "FREE" pill. Lines: 1 skill, 0 dependencies, no account (platform line left out until macOS and Linux runs are verified). |
-| 0:34-0:38 | "Ask your Claude agent if Good Roommate could help your workflow." | Final frame, large, held for the whole last sentence. Nothing else on screen. |
+| 0:00-0:04 | "Your AI coding agent is a terrible roommate." | Headline, small house logo. |
+| 0:04-0:11 | "It leaves dev servers running like dishes in the sink. Test browsers on like lights nobody turned off. Old copies of your project stacked in the hallway." | Three chore cards pop in on the matching phrase: dishes / lights / boxes, each tied to the real thing. |
+| 0:11-0:15 | "I ran one check. Three test browsers, twenty-one days of CPU time each. Still on." | Terminal audit, three WARN lines, "21.8 days" glows. |
+| 0:15-0:20 | "Hundreds of old sessions. Gigabytes of leftovers. The computer is slow and nobody knows why." | Four stats count up: 463 transcripts, 2.2 GB, 1.1 GB, 3 stuck browsers. |
+| 0:20-0:28 | "Good Roommate is a skill that makes Claude clean up after itself. It stops what it started, shares your machine, and never touches what isn't its own." | Logo, three house-rule badges slide in. |
+| 0:28-0:32 | "It's not a cleanup tool. It's a habit." | Big type, "habit" in accent color. |
+| 0:32-0:35 | "Free. One skill. No dependencies." | FREE pill, two lines. |
+| 0:35-0:39 | "Ask your Claude agent if Good Roommate could help your workflow." | Final frame, held through the whole sentence. |
 
 ## Full voiceover (one take)
 
-Your AI coding agent is really good at starting things. Dev servers. Test browsers. Git worktrees. Scheduled runs. It is not so good at stopping them.
+Your AI coding agent is a terrible roommate. It leaves dev servers running like dishes in the sink. Test browsers on like lights nobody turned off. Old copies of your project stacked in the hallway.
 
-I ran one check. Three test browsers, each one with twenty-one days of CPU time. Still running. Hundreds of idle sessions. Gigabytes of old copies. The machine is slow and nobody knows why.
+I ran one check. Three test browsers, twenty-one days of CPU time each. Still on. Hundreds of old sessions. Gigabytes of leftovers. The computer is slow and nobody knows why.
 
-Good Roommate finds exactly that mess. One line per finding. It changes nothing until you say so, and it never touches unsaved work.
+Good Roommate is a skill that makes Claude clean up after itself. It stops what it started, shares your machine, and never touches what isn't its own.
 
-It's a free skill. No dependencies.
+It's not a cleanup tool. It's a habit. Free. One skill. No dependencies.
 
 Ask your Claude agent if Good Roommate could help your workflow.
 
 ## Notes
 
-- Keep "I ran one check" only if the voice-over is the person who ran it. The numbers are from a real audit.
-- The last sentence is the call to action. Leave a half second of silence after it before the video ends.
-- Caption text on screen matches the voiceover so it works muted.
-- Suggested post caption: `Your AI agent starts things and forgets to stop them. #claudecode #aicoding #devtools #buildinpublic`
-- To record: open `ad.html` in a browser, add `?rec` to the address to hide the controls, press Space to start, and screen-record the 9:16 stage. Aim for the stage at full height.
+- "I ran one check" only works if the voice is the person who ran it. The numbers are from a real audit.
+- Leave half a second of silence after the last sentence.
+- Captions on screen match the voiceover so it works muted.
+- Suggested post caption: `Your AI agent is a terrible roommate. #claudecode #aicoding #devtools #buildinpublic`
+- The video is rendered from `video/index.html` (see `video/README.md`).

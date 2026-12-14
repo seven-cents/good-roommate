@@ -1,13 +1,24 @@
 ---
 name: good-roommate
-description: Finds and safely cleans what AI coding tools leave behind (stale dev servers, stuck test browsers, merged git worktrees, orphaned shells, old scheduled-run transcripts, big caches). Use when the machine feels slow or low on memory or disk, after a batch of agent work, or when asked to clean up, tidy, or free resources.
+description: Makes Claude a good roommate on a shared computer. A habit for the agent (stop what it started, share memory and CPU, never touch what is not its own) plus an audit that finds and safely cleans what AI coding tools leave behind (stale dev servers, stuck test browsers, merged git worktrees, orphaned shells, old scheduled-run transcripts, big caches). Use at the start of any session that will start servers, browsers or worktrees, before finishing a task that started any, when the machine feels slow or low on memory or disk, or when asked to clean up, tidy, or free resources.
 ---
 
 # Good Roommate
 
-Keeps the machine tidy after AI agents have worked on it. Audit first, fix only what the config allows.
+A good roommate leaves a shared space the way they found it. This skill makes that a habit for the agent, then backs the habit up with an audit.
 
-## Steps
+## The habit (follow this while working, no script needed)
+
+1. **Keep a list of what you start.** Every dev server, test browser, background process, worktree or scheduled task you launch goes on a running list in your own notes for this task.
+2. **Stop what you started before you finish.** Before saying a task is done, stop everything on the list. Do not stop anything that is not on it.
+3. **Never touch what is not yours.** Processes, folders and worktrees you did not start are someone else's: leave them, even if they look idle. Report them instead.
+4. **Share the machine.** Prefer one server over many, reuse an open test browser, work in a temp folder you remove afterwards, and avoid long CPU-heavy loops while other work is running.
+5. **Ask before leaving anything running** on purpose, and say what it is, how to stop it, and how long it will run.
+6. **Say what you cleaned up** in one line at the end of the task.
+
+The audit below is the backup for when the habit was not followed (a crash, an earlier session, another tool).
+
+## Steps (audit and clean up)
 
 1. Run the audit. It changes nothing:
    ```
