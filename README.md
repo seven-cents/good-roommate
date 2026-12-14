@@ -138,7 +138,7 @@ node scripts/good-roommate.mjs --config path/to/file.json
 - **Other users' processes.** On a shared computer the tool does not filter by user. Run it as the person whose leftovers these are; it will only be able to end that person's processes, and it will say so when the OS refuses.
 - **Age is wall-clock time.** A laptop that slept overnight makes yesterday evening's server look many hours old. Read the age in the list before approving.
 - **macOS and Linux details are unverified**: a parent process ID of 1 is treated as "parent gone", which on macOS also describes normal background services; process names come from the first word of the command line, so some browsers (Chrome for Testing) are named differently than expected.
-- **Platforms**: tested on Windows only. The checks are written for macOS and Linux too, but that is unverified until CI runs there.
+- **Platforms**: the unit tests and the 38 end-to-end checks (real processes, real git worktrees, real `--fix` in a sandbox) pass in CI on Windows, macOS and Linux (Node 18 and 22). Daily use has been on Windows only. On macOS and Linux, real-world differences (see the next point) are not covered by those checks.
 - **Review.** An independent adversarial review of the script (16 findings, two of them able to delete files the README had called safe) led to the fixes described in the safety model and to `tests/review-regressions.test.mjs`. The review was one pass by one model; it is not a security audit.
 - **The habit is guidance, not enforcement.** In small trials agents followed it, but nothing forces an agent to.
 

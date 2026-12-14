@@ -24,4 +24,4 @@ Open an issue with the process list line (name and a shortened command line), wh
 
 ## Other agents and operating systems
 
-Reports from macOS, Linux and agents other than Claude Code are the most useful contribution right now: those paths are written but untested.
+Reports from macOS, Linux and agents other than Claude Code are the most useful contribution right now: the macOS and Linux paths pass the automated checks in CI, but have had no daily use.
