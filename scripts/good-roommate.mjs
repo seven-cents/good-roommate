@@ -419,10 +419,15 @@ function sleepMs(ms) {
 const pidAlive = (pid) => {
   try {
     process.kill(pid, 0);
-    return true;
   } catch (e) {
     return e.code === 'EPERM';
   }
+  if (!IS_WIN) {
+    // a stopped process whose parent has not collected it yet (a zombie) still answers signal 0, but it is gone
+    const r = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+    if (r.status === 0 && /^\s*Z/.test(r.stdout || '')) return false;
+  }
+  return true;
 };
 
 /** Ends processes once. Returns {stopped, refused}; refused ones are reported, never retried. */

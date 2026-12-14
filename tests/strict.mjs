@@ -14,7 +14,14 @@ const pids = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  [' + detail + ']' : ''}`); };
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const git = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8' });
-const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+const alive = (p) => {
+  try { process.kill(p, 0); } catch { return false; }
+  if (process.platform !== 'win32') { // a stopped child that this process has not collected yet still answers signal 0
+    const r = spawnSync('ps', ['-o', 'stat=', '-p', String(p)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    if (r.status === 0 && /^\s*Z/.test(r.stdout || '')) return false;
+  }
+  return true;
+};
 
 try {
   // ---------- git sandbox
@@ -169,4 +176,5 @@ try {
   const f = results.filter((x) => !x.ok);
   console.log(`\nTOTAL ${results.length}  PASS ${results.length - f.length}  FAIL ${f.length}`);
   for (const x of f) console.log('FAILED: ' + x.name + ' ' + x.detail);
+  if (f.length) process.exitCode = 1;
 }
