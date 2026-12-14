@@ -1,15 +1,15 @@
 {
   "name": "good-roommate",
-  "owner": { "name": "seven-cents" },
+  "owner": {
+    "name": "seven-cents"
+  },
   "plugins": [
     {
       "name": "good-roommate",
       "source": "./",
       "description": "Finds and safely cleans what AI coding tools leave behind: stale servers, stuck test browsers, merged worktrees, old scheduled-run transcripts.",
       "version": "1.0.0",
-      "license": "MIT",
-      "strict": false,
-      "skills": ["./"]
+      "license": "MIT"
     }
   ]
 }
