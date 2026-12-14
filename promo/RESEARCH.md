@@ -110,3 +110,17 @@ A published account ("the day my AI agent deleted 29 git worktrees") describes o
 ### Script and ad edits that follow
 - Do not use "orphaned MCP servers" in the ad until the audit checks them.
 - Optional extra ad line from the safety angle: "Never deletes unsaved work."
+
+### Third pass: the three things every bad roommate does (ad examples)
+
+Chosen because every roommate survey found ranks them near the top, so no explanation is needed. Figures come from separate commercial surveys with different methods; use them as direction, not as one dataset, and do not put the percentages on screen without the source.
+
+| Bad roommate habit | Evidence | Computer equivalent in the audit |
+|---|---|---|
+| **Dishes in the sink** (leaving a mess) | Dirty dishes left out 62% and not helping clean 50% (UK National Student Accommodation Survey); leaving common spaces messy 63% (SurveyMonkey, US, 544 people); cleanliness the top tension, 60% (SpareRoom, 1,257 US roommates) | Apps and servers the agent started and never closed |
+| **Lights left on** | Lights or appliances left on 38% (student survey) and 49% (Go.Compare, UK); the bill is split equally, so one person's habit is everyone's cost | Hidden test browsers still running, 21 days of computer work each |
+| **Trash never taken out** | Not taking out the trash 45% (SurveyMonkey) | 463 old sessions and gigabytes of old downloads and history piled up |
+
+Runners-up that were not used: noise (46% and 36%), taking food without asking (24%, 23%), unpaid bills (the top item in one US poll), theft (rated worst by 95% in one poll, but too heavy for this tone).
+
+Sources: [National Student Accommodation Survey via Save the Student](https://www.savethestudent.org/accommodation/revealed-the-10-most-annoying-housemate-habits.html), [SurveyMonkey pet-peeves study](https://www.surveymonkey.com/curiosity/study-a-look-at-our-biggest-pet-peeves-and-how-we-react-to-them), [SpareRoom roommate disputes](https://www.spareroom.com/content/info-statistics/avoid-roommate-disputes), [NBC News roundup of roommate surveys](https://www.nbcnews.com/business/consumer/bad-behavior-questionable-hygiene-other-roommate-fails-n751206).

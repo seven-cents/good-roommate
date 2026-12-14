@@ -69,39 +69,55 @@ h2{font-size:92px;line-height:1.06;font-weight:900;letter-spacing:-3px}
 .bubble small{display:block;font-size:26px;color:var(--green);font-weight:700;margin-bottom:10px;letter-spacing:.5px}
 #s4 .sc{justify-content:flex-start;padding-top:140px}
 #s5 .sc{justify-content:flex-start;padding-top:190px}
+.kick{font-size:34px;font-weight:800;letter-spacing:3px;color:var(--accent);margin-bottom:26px}
+.three{display:flex;flex-direction:column;gap:20px;margin-top:56px}
+.three .badge{margin-top:0}
+.bigicon{font-size:230px;line-height:1;margin-bottom:36px}
+#s2 .sc,#s3 .sc,#s5 .sc{justify-content:flex-start}
+#s2 .sc{padding-top:330px}#s3 .sc{padding-top:420px}
 </style>
 </head>
 <body>
-<div id="root" data-composition-id="main" data-start="0" data-duration="37" data-width="1080" data-height="1920">
+<div id="root" data-composition-id="main" data-start="0" data-duration="40.5" data-width="1080" data-height="1920">
 
 <div id="s1" class="scene clip" data-start="0" data-duration="4" data-track-index="0" data-track-kind="graphics"><div class="sc">
   <div class="logo"><div class="mark"><svg viewBox="0 0 256 256"><defs><clipPath id="gr-clip11"><rect x="0" y="0" width="256" height="206"/></clipPath></defs><rect x="3" y="3" width="250" height="250" rx="54" fill="#0b1230" stroke="#2a3a78" stroke-width="6"/><path d="M52 112 L128 52 L204 112" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><g clip-path="url(#gr-clip11)"><circle cx="94" cy="146" r="21" fill="#fff"/><rect x="62" y="176" width="64" height="64" rx="32" fill="#fff"/><circle cx="162" cy="146" r="21" fill="#4ade80"/><rect x="130" y="176" width="64" height="64" rx="32" fill="#4ade80"/></g></svg></div></div>
   <h1>Your computer is <span class="acc">slow.</span></h1>
   <div class="sub2" id="s1a">You don't know why.</div><div class="sub2" id="s1b">Your AI agent doesn't either.</div></div></div>
 
-<div id="s2" class="scene clip" data-start="4" data-duration="7" data-track-index="0" data-track-kind="graphics"><div class="sc">
-  <div class="chore"><i>🍽</i><div><b>Dishes in the sink</b><small>Apps it started and never closed</small></div></div>
-  <div class="chore"><i>💡</i><div><b>Lights left on</b><small>Hidden browser windows still running</small></div></div>
-  <div class="chore"><i>📦</i><div><b>Boxes in the hallway</b><small>Old copies of your project</small></div></div></div></div>
+<div id="s2" class="scene clip" data-start="4" data-duration="6" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <div class="kick">ON ONE AUDIT OF MY OWN CLAUDE CODE</div>
+  <h2>It does what every <span class="amber">bad roommate</span> does.</h2>
+  <div class="three">
+    <div class="chore"><i>🍽</i><div><b>Dishes in the sink</b></div></div>
+    <div class="chore"><i>💡</i><div><b>Lights left on</b></div></div>
+    <div class="chore"><i>🗑</i><div><b>Trash never taken out</b></div></div></div></div></div>
 
-<div id="s3" class="scene clip" data-start="11" data-duration="4" data-track-index="0" data-track-kind="graphics"><div class="sc">
+<div id="s3" class="scene clip" data-start="10" data-duration="3.5" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <div class="bigicon">🍽</div>
+  <h2>Dishes in the sink.</h2>
+  <div class="sub amber" style="font-weight:700">Apps it started and never closed.</div></div></div>
+
+<div id="s4" class="scene clip" data-start="13.5" data-duration="5.5" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <h2 style="margin-bottom:50px">Lights left on.</h2>
   <div class="proc"><div class="hd">Running on your computer right now (you can't see them)</div>
     <div class="row"><div class="ic"></div><div class="nm">Test browser<small>opened by your AI agent</small></div><div class="on"><span class="dot"></span><div><span class="glow">21 days</span><small>of computer work</small></div></div></div>
     <div class="row"><div class="ic"></div><div class="nm">Test browser<small>opened by your AI agent</small></div><div class="on"><span class="dot"></span><div><span class="glow">21 days</span><small>of computer work</small></div></div></div>
     <div class="row"><div class="ic"></div><div class="nm">Test browser<small>opened by your AI agent</small></div><div class="on"><span class="dot"></span><div><span class="glow">21 days</span><small>of computer work</small></div></div></div></div>
-  <div class="sub" id="s3sub" style="text-align:center">Still on. Nobody asked them to be.</div></div></div>
+  <div class="sub" id="s4sub" style="text-align:center">Still on. Nobody asked them to be.</div></div></div>
 
-<div id="s4" class="scene clip" data-start="15" data-duration="4" data-track-index="0" data-track-kind="graphics"><div class="sc">
-  <h2>And neither of you <span class="amber">noticed.</span></h2>
+<div id="s5" class="scene clip" data-start="19" data-duration="5.5" data-track-index="0" data-track-kind="graphics"><div class="sc">
+  <h2>Trash never taken out.</h2>
   <div class="stats">
     <div class="stat"><b class="amber" data-to="463" data-dec="0">0</b><span>old Claude sessions piled up</span></div>
     <div class="stat"><b class="amber" data-to="2.2" data-dec="1">0</b><span>GB of old downloaded browsers</span></div>
     <div class="stat"><b class="amber" data-to="1.1" data-dec="1">0</b><span>GB of old chat history</span></div>
     <div class="stat"><b class="red" data-to="3" data-dec="0">0</b><span>hidden browsers still running</span></div>
   </div>
-  <div class="meter"><div></div></div><div class="mlabel"><span>Fresh</span><span>Fan never stops</span></div></div></div>
+  <div class="meter"><div></div></div><div class="mlabel"><span>Fresh</span><span>Fan never stops</span></div>
+  <div class="sub" id="s5sub" style="text-align:center">And nobody noticed.</div></div></div>
 
-<div id="s5" class="scene clip" data-start="19" data-duration="8" data-track-index="0" data-track-kind="graphics"><div class="sc">
+<div id="s6" class="scene clip" data-start="24.5" data-duration="7" data-track-index="0" data-track-kind="graphics"><div class="sc" style="justify-content:flex-start;padding-top:190px">
   <div class="logo"><div class="mark"><svg viewBox="0 0 256 256"><defs><clipPath id="gr-clip12"><rect x="0" y="0" width="256" height="206"/></clipPath></defs><rect x="3" y="3" width="250" height="250" rx="54" fill="#0b1230" stroke="#2a3a78" stroke-width="6"/><path d="M52 112 L128 52 L204 112" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><g clip-path="url(#gr-clip12)"><circle cx="94" cy="146" r="21" fill="#fff"/><rect x="62" y="176" width="64" height="64" rx="32" fill="#fff"/><circle cx="162" cy="146" r="21" fill="#4ade80"/><rect x="130" y="176" width="64" height="64" rx="32" fill="#4ade80"/></g></svg></div><b>Good Roommate</b></div>
   <h2 style="margin-bottom:30px">It teaches Claude to <span class="green">notice.</span></h2>
   <div class="badge"><i>✓</i>Turns off what it turned on</div>
@@ -109,26 +125,27 @@ h2{font-size:92px;line-height:1.06;font-weight:900;letter-spacing:-3px}
   <div class="badge"><i>✓</i>Never deletes your unsaved work</div>
   <div class="bubble"><small>CLAUDE, AT THE END OF EVERY JOB</small>Done. Cleaned up: closed the preview, closed the test browser, removed the temp copy.</div></div></div>
 
-<div id="s6" class="scene clip" data-start="27" data-duration="3" data-track-index="0" data-track-kind="graphics"><div class="sc">
+<div id="s7" class="scene clip" data-start="31.5" data-duration="2.5" data-track-index="0" data-track-kind="graphics"><div class="sc">
   <div class="big dim" style="color:var(--muted)">Not a cleanup tool.</div>
   <div class="big acc" style="margin-top:30px">A habit.</div></div></div>
 
-<div id="s7" class="scene clip" data-start="30" data-duration="3" data-track-index="0" data-track-kind="graphics"><div class="sc">
+<div id="s8" class="scene clip" data-start="34" data-duration="2.5" data-track-index="0" data-track-kind="graphics"><div class="sc">
   <div class="free">FREE</div>
   <div class="facts"><div>One skill</div><div>Nothing to sign up for</div></div></div></div>
 
-<div id="s8" class="scene clip" data-start="33" data-duration="4" data-track-index="0" data-track-kind="graphics"><div class="sc final">
+<div id="s9" class="scene clip" data-start="36.5" data-duration="4" data-track-index="0" data-track-kind="graphics"><div class="sc final">
   <div class="logo"><div class="mark"><svg viewBox="0 0 256 256"><defs><clipPath id="gr-clip13"><rect x="0" y="0" width="256" height="206"/></clipPath></defs><rect x="3" y="3" width="250" height="250" rx="54" fill="#0b1230" stroke="#2a3a78" stroke-width="6"/><path d="M52 112 L128 52 L204 112" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><g clip-path="url(#gr-clip13)"><circle cx="94" cy="146" r="21" fill="#fff"/><rect x="62" y="176" width="64" height="64" rx="32" fill="#fff"/><circle cx="162" cy="146" r="21" fill="#4ade80"/><rect x="130" y="176" width="64" height="64" rx="32" fill="#4ade80"/></g></svg></div><b>Good Roommate</b></div>
   <div class="q">Ask your <em>Claude</em> agent if <em>Good Roommate</em> could help your workflow.</div></div></div>
 
 <div data-track-kind="captions" style="position:absolute;inset:0">
   <div id="c1" class="cap clip" data-start="0" data-duration="4" data-track-index="1">Your computer is slow. You don't know why. Your AI agent doesn't either.</div>
-  <div id="c2" class="cap clip" data-start="4" data-duration="7" data-track-index="1">It starts apps and walks away. Dishes in the sink. Hidden browsers on, like lights nobody turned off. Old copies of your project, boxes in the hallway.</div>
-  <div id="c3" class="cap clip" data-start="11" data-duration="4" data-track-index="1">I ran one check. Three hidden test browsers. 21 days of computer work each. Still on.</div>
-  <div id="c4" class="cap clip" data-start="15" data-duration="4" data-track-index="1">Hundreds of old sessions. Gigabytes of leftovers. And nobody noticed.</div>
-  <div id="c5" class="cap clip" data-start="19" data-duration="8" data-track-index="1">Good Roommate teaches Claude to notice. It turns off what it turned on, shares your machine, and never deletes unsaved work.</div>
-  <div id="c6" class="cap clip" data-start="27" data-duration="3" data-track-index="1">It's not a cleanup tool. It's a habit.</div>
-  <div id="c7" class="cap clip" data-start="30" data-duration="3" data-track-index="1">Free. One skill. Nothing to sign up for.</div>
+  <div id="c2" class="cap clip" data-start="4" data-duration="6" data-track-index="1">On one audit of my own Claude Code's system usage, I discovered it does what every bad roommate does.</div>
+  <div id="c3" class="cap clip" data-start="10" data-duration="3.5" data-track-index="1">Dishes in the sink. Apps it started and never closed.</div>
+  <div id="c4" class="cap clip" data-start="13.5" data-duration="5.5" data-track-index="1">Lights left on. Three hidden browsers, 21 days of computer work each. Still on.</div>
+  <div id="c5" class="cap clip" data-start="19" data-duration="5.5" data-track-index="1">Trash never taken out. Hundreds of old sessions. Gigabytes of leftovers. And nobody noticed.</div>
+  <div id="c6" class="cap clip" data-start="24.5" data-duration="7" data-track-index="1">Good Roommate teaches Claude to notice. It turns off what it turned on, shares your machine, and never deletes unsaved work.</div>
+  <div id="c7" class="cap clip" data-start="31.5" data-duration="2.5" data-track-index="1">It's not a cleanup tool. It's a habit.</div>
+  <div id="c8" class="cap clip" data-start="34" data-duration="2.5" data-track-index="1">Free. One skill. Nothing to sign up for.</div>
 </div>
 </div>
 
@@ -137,12 +154,12 @@ window.__timelines = window.__timelines || {};
 const tl = gsap.timeline({ paused: true });
 const Q = (s) => [...document.querySelectorAll(s)];
 const pop = (els, t, step) => Q(els).forEach((e, i) => tl.fromTo(e, { opacity: 0, y: 40, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.4)" }, t + i * step));
-[["s1",0,4],["s2",4,7],["s3",11,4],["s4",15,4],["s5",19,8],["s6",27,3],["s7",30,3],["s8",33,4]].forEach(([id, s, d]) => {
+[["s1",0,4],["s2",4,6],["s3",10,3.5],["s4",13.5,5.5],["s5",19,5.5],["s6",24.5,7],["s7",31.5,2.5],["s8",34,2.5],["s9",36.5,4]].forEach(([id, s, d]) => {
   const w = `#${id} .sc`;
   tl.fromTo(w, { opacity: 0 }, { opacity: 1, duration: 0.3 }, s);
-  if (id !== "s8") tl.to(w, { opacity: 0, duration: 0.3 }, s + d - 0.32);
+  if (id !== "s9") tl.to(w, { opacity: 0, duration: 0.3 }, s + d - 0.32);
 });
-[["c1",0,4],["c2",4,7],["c3",11,4],["c4",15,4],["c5",19,8],["c6",27,3],["c7",30,3]].forEach(([id, s, d]) => {
+[["c1",0,4],["c2",4,6],["c3",10,3.5],["c4",13.5,5.5],["c5",19,5.5],["c6",24.5,7],["c7",31.5,2.5],["c8",34,2.5]].forEach(([id, s, d]) => {
   tl.fromTo("#" + id, { opacity: 0 }, { opacity: 1, duration: 0.25 }, s);
   tl.to("#" + id, { opacity: 0, duration: 0.25 }, s + d - 0.27);
 });
@@ -150,28 +167,35 @@ tl.fromTo("#s1 .logo", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, durat
 tl.fromTo("#s1 h1", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.4);
 tl.fromTo("#s1a", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5 }, 1.5);
 tl.fromTo("#s1b", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5 }, 2.5);
-[0.2, 2.6, 4.6].forEach((d, i) => tl.fromTo(Q("#s2 .chore")[i], { opacity: 0, x: -80 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 4 + d));
-tl.fromTo("#s3 .proc",{opacity:0,y:40},{opacity:1,y:0,duration:0.5},11.05);
-[0.6,1.3,2.0].forEach((d,i)=>tl.fromTo(Q("#s3 .row")[i],{opacity:0,x:-60},{opacity:1,x:0,duration:0.45,ease:"power3.out"},11+d));
-tl.fromTo("#s3 .on .dot",{opacity:1},{opacity:0.25,duration:0.4,yoyo:true,repeat:5,ease:"sine.inOut"},12.2);
-tl.fromTo("#s3sub", { opacity: 0 }, { opacity: 1, duration: 0.5 }, 13.4);
-tl.fromTo("#s4 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 15.05);
-pop("#s4 .stat", 15.3, 0.3);
-Q("#s4 b").forEach((b, i) => {
+tl.fromTo("#s2 .kick", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 4.1);
+tl.fromTo("#s2 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 4.5);
+[0, 1, 2].forEach((i) => tl.fromTo(Q("#s2 .chore")[i], { opacity: 0, x: -80 }, { opacity: 1, x: 0, duration: 0.45, ease: "power3.out" }, 7.2 + i * 0.7));
+tl.fromTo("#s3 .bigicon", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2)" }, 10.1);
+tl.fromTo("#s3 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 10.4);
+tl.fromTo("#s3 .sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5 }, 11.4);
+tl.fromTo("#s4 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 13.6);
+tl.fromTo("#s4 .proc", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5 }, 14.2);
+[0, 0.6, 1.2].forEach((d, i) => tl.fromTo(Q("#s4 .row")[i], { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.45, ease: "power3.out" }, 14.6 + d));
+tl.fromTo("#s4 .on .dot", { opacity: 1 }, { opacity: 0.25, duration: 0.4, yoyo: true, repeat: 5, ease: "sine.inOut" }, 15.6);
+tl.fromTo("#s4sub", { opacity: 0 }, { opacity: 1, duration: 0.5 }, 17.4);
+tl.fromTo("#s5 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 19.1);
+pop("#s5 .stat", 19.6, 0.25);
+Q("#s5 b").forEach((b, i) => {
   const o = { v: 0 }, to = +b.dataset.to, dec = +b.dataset.dec;
-  tl.to(o, { v: to, duration: 1.3, ease: "power3.out", onUpdate: () => { b.textContent = o.v.toFixed(dec); } }, 15.3 + i * 0.25);
+  tl.to(o, { v: to, duration: 1.3, ease: "power3.out", onUpdate: () => { b.textContent = o.v.toFixed(dec); } }, 19.6 + i * 0.25);
 });
-tl.fromTo("#s4 .meter div", { scaleX: 0 }, { scaleX: 1, duration: 2.4, ease: "power2.out" }, 16.0);
-pop("#s5 .logo", 19.05, 0);
-tl.fromTo("#s5 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 19.5);
-[1.8, 3.6, 5.4].forEach((d, i) => tl.fromTo(Q("#s5 .badge")[i], { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 19 + d));
-tl.fromTo("#s5 .bubble",{opacity:0,y:30},{opacity:1,y:0,duration:0.6,ease:"power3.out"},24.4);
-tl.fromTo("#s6 .big:first-child", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5 }, 27.1);
-tl.fromTo("#s6 .big:last-child", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2)" }, 28.2);
-tl.fromTo("#s7 .free", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2)" }, 30.1);
-Q("#s7 .facts div").forEach((e, i) => tl.fromTo(e, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4 }, 30.5 + i * 0.3));
-pop("#s8 .logo", 33.1, 0);
-tl.fromTo("#s8 .q", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 33.4);
+tl.fromTo("#s5 .meter div", { scaleX: 0 }, { scaleX: 1, duration: 2.4, ease: "power2.out" }, 20.4);
+tl.fromTo("#s5sub", { opacity: 0 }, { opacity: 1, duration: 0.5 }, 22.8);
+pop("#s6 .logo", 24.55, 0);
+tl.fromTo("#s6 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 25.0);
+[1.8, 3.4, 5.0].forEach((d, i) => tl.fromTo(Q("#s6 .badge")[i], { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 24.5 + d));
+tl.fromTo("#s6 .bubble", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 29.6);
+tl.fromTo("#s7 .big:first-child", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5 }, 31.6);
+tl.fromTo("#s7 .big:last-child", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2)" }, 32.5);
+tl.fromTo("#s8 .free", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2)" }, 34.1);
+Q("#s8 .facts div").forEach((e, i) => tl.fromTo(e, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4 }, 34.5 + i * 0.3));
+pop("#s9 .logo", 36.6, 0);
+tl.fromTo("#s9 .q", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 36.9);
 window.__timelines["main"] = tl;
 tl.seek(0);
 </script>
