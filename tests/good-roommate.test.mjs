@@ -172,6 +172,16 @@ test('husk folders: audit reports, fix removes only empty ones inside the root',
   }
 });
 
+const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const pidAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+
 const hasGit = spawnSync('git', ['--version']).status === 0;
 test('real git sandbox: merged+clean worktree removed, dirty and unmerged kept', { skip: !hasGit }, () => {
   const base = tmp();
@@ -210,5 +220,40 @@ test('real git sandbox: merged+clean worktree removed, dirty and unmerged kept',
     assert.ok(g(repo, 'branch', '--list', 'unmerged').trim());
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('live processes: audit stops nothing; --fix stops only the matched server, never a bystander or keep-listed one', () => {
+  const id = Math.random().toString(16).slice(2, 10);
+  const spawnIdle = (tag) =>
+    spawnSync(process.execPath, ['-e', `const c=require('child_process').spawn(process.execPath,['-e','setInterval(()=>{},1000)','${tag}'],{detached:true,stdio:'ignore'});c.unref();console.log(c.pid)`], { encoding: 'utf8' }).stdout.trim();
+  const dir = tmp();
+  const pids = [];
+  try {
+    const srv = Number(spawnIdle(`gr-srv-${id}`));
+    const kept = Number(spawnIdle(`gr-srv-${id}-keepme`));
+    const other = Number(spawnIdle(`gr-other-${id}`));
+    pids.push(srv, kept, other);
+    sleepMs(2500);
+    const cfgFile = path.join(dir, 'cfg.json');
+    fs.writeFileSync(cfgFile, JSON.stringify({ serverPatterns: [`gr-srv-${id}`], keepProcessPatterns: ['keepme'], serverMaxAgeHours: 0.0001, allowFix: ['servers'] }));
+    const script = new URL('../scripts/good-roommate.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+    const run = (...a) => spawnSync(process.execPath, [script, '--config', cfgFile, ...a], { encoding: 'utf8', timeout: 60000 });
+    const audit = run();
+    assert.equal(audit.status === 0 || audit.status === 1, true, audit.stderr);
+    assert.ok(pidAlive(srv) && pidAlive(kept) && pidAlive(other), 'audit must change nothing');
+    run('--fix');
+    assert.ok(!pidAlive(srv), 'matched server should be stopped');
+    assert.ok(pidAlive(kept), 'keep-listed server must survive');
+    assert.ok(pidAlive(other), 'unmatched process must survive');
+  } finally {
+    for (const p of pids) {
+      try {
+        process.kill(p);
+      } catch {
+        /* already gone */
+      }
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
