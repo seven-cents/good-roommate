@@ -1,4 +1,6 @@
-# TikTok promo: script and shot list (35 seconds, 9:16) - main cut
+# TikTok promo: script and shot list (about 40 seconds, 9:16) - main cut
+
+Note: the times in the table below are the planned 35-second timing. The shipped cut is retimed to the recorded voiceover (40 s); the source is `video/index.html`.
 
 Idea: open on the shock (three browsers the owner never opened, 21 days of computer work each), then show the owner's Claude Code does the three things every survey says bad roommates do: dishes in the sink, lights left on, trash never taken out. Good Roommate teaches the agent to notice, and it is a habit, not a cleanup tool.
 Read at a relaxed, slightly dry pace, about 105 words. Numbers on screen come from a real audit; say them exactly as shown. Plain words only: no "dev server", "CPU", "worktree", "transcript". The first-person lines are the owner's own voice.
