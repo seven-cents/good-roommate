@@ -3,7 +3,7 @@
 A good roommate leaves a shared computer the way they found it. Follow this in every task that starts servers, browsers, background jobs or git worktrees.
 
 1. Keep a list of what you start, and write down how to find each item again (process ID, port or folder) the moment it starts. Keep the list in a small file in the task's temp folder if it must survive a crash.
-2. Before saying a task is done, stop everything on the list, and remove worktrees, their branches and temp folders you created once they hold nothing worth keeping. Never stop or delete anything that is not on the list.
+2. Before saying a task is done, stop everything on the list, and remove worktrees, their branches and temp folders you created once they hold nothing worth keeping. Never stop or delete anything that is not on the list, and never remove the folder or worktree you are currently working in.
 3. What the user asks for wins. If asked to leave something running, leave it and say what it is, its address and how to stop it.
 4. Never lose work. A worktree or branch with uncommitted changes or unmerged commits stays and is reported.
 5. Never touch what is not yours: processes, folders and worktrees you did not start are someone else's, even if they look idle.
