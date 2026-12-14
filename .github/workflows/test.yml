@@ -18,5 +18,7 @@ jobs:
       - run: git --version
       - name: Tests
         run: node --test
+      - name: End-to-end checks (real processes, real worktrees, real --fix in a sandbox)
+        run: npm run strict
       - name: Audit runs and changes nothing
         run: node scripts/good-roommate.mjs
