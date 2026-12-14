@@ -62,3 +62,51 @@ Sources: [orphaned dev servers](https://claudeissues.com/issue/16198-background-
 - The on-screen name must match the real name. The request said "Good Neighbor"; the project is named **Good Roommate**. The video uses Good Roommate. Change it in one place (`NAME` in `ad.html`) if the name changes.
 - A public GitHub repository must exist before the video drives anyone to look for it. The video links nowhere by design.
 - Verify macOS and Linux runs before claiming them.
+
+## Update 2026-12-14: second research pass
+
+All figures are user reports or vendor blog posts, not measurements. Cite them as "reported".
+
+### Evidence the problem is common
+- Many separate reports on the Claude Code issue tracker, over months, on macOS, Windows and WSL: orphaned background dev servers, orphaned MCP servers (one report: 96 leftover Python processes after a day), orphaned subagent processes (dozens to hundreds of `claude --resume`), 500+ leftover pytest workers, 1,016 leftover `lsof` processes on macOS, about 1,220 leftover Next.js workers (about 10 GB RAM) after repeated agent-driven Playwright runs on Windows, orphaned headless Chrome (reported 97% CPU, 10 GB RAM) from a browser skill.
+- Other tools show it too: Cursor forum threads about test processes that stay alive after the chat ends, an Antigravity thread about browser scans overloading RAM. The pattern is not specific to one tool.
+- A developer posted a write-up of 14 GB of RAM held by processes the agent had started, then built a cleaner. Several community cleaners exist, which is itself evidence of demand.
+- Status is mixed: some reports are closed or marked fixed, one desktop-app report was closed as not planned. Leftovers from older versions, crashes and other tools remain.
+
+### Competition (be accurate, never claim "first")
+| Tool | What it does | Overlap |
+|---|---|---|
+| zclean | Kills zombie processes for Claude Code, Codex, Cursor; SessionEnd hook plus hourly scan | Process cleanup only |
+| cc-reaper | Reaps orphaned Claude subagents and MCP servers by process group | Process cleanup only |
+| devclean, proc-janitor, proclean | Orphan-process cleaners (parent gone, pattern list) | Process cleanup only |
+| claude-orphan-cleanup (skill) | Dry-run-by-default orphan cleanup skill | Process cleanup only |
+
+Difference to state: those tools clean processes after the fact. Good Roommate adds the habit (the agent stops what it started, so fewer leftovers exist), plus worktrees, empty folders, scheduled-run transcripts and cache reports, all behind a config allow-list. Honest weakness: they cover orphaned MCP servers and orphaned `claude` helper processes, which this audit does not check by default (see "Skill ideas").
+
+### What Claude Code already does about worktrees
+- A clean subagent worktree with no new commits can be removed right away.
+- A periodic sweep removes agent worktrees older than `cleanupPeriodDays` (default 30 days).
+- Worktrees with changes or commits stay until the sweep. Non-interactive (`-p`) runs do not clean up their worktrees.
+- Do not claim "Claude never cleans worktrees". Safe claim: worktrees pile up between sweeps and for anything not created by Claude.
+
+### Safety is the strongest trust line
+A published account ("the day my AI agent deleted 29 git worktrees") describes one request to remove a stale worktree ending with 29 active worktrees and their uncommitted work deleted. That fear is exactly what the non-force removal, merged-and-clean test and keep-list answer. Candidate ad line: "Never deletes unsaved work."
+
+### Distribution
+- People find skills through install-ranked directories (skills.sh, claudemarketplaces.com and similar) and copy-paste install commands. A listing needs the public repo first.
+- Top positions are concentrated in a few authors, so expect a slow start; the TikTok video is the better first channel.
+
+### TikTok notes (rules of thumb, not measured)
+- The first 1 to 3 seconds decide most of the watch-time share. Put a visual and the hook in frame one.
+- Suggested length for reach is about 21 to 34 seconds; the current cut is 40 seconds. Optional trim: shorten scene 4 (the four stats) and scene 6.
+- On-screen text throughout (already done). Track 3-second hold rate on the first post and compare a second hook.
+
+### Skill ideas, ranked
+1. **Orphaned helper check (report only first).** Detect MCP server and `claude` helper processes whose parent is gone (PPID 1 or dead parent), the most reported leftover. Report first; add a `helpers` fix only after real-world testing.
+2. **Respect Claude Code's own sweep.** Read `cleanupPeriodDays` from settings and word the worktree finding accordingly ("older than the built-in sweep would remove").
+3. **Memory per process in the report.** Show RAM held by flagged processes, so the number is concrete (the 14 GB style of claim).
+4. **macOS and Linux verification** through CI after the repo is public.
+
+### Script and ad edits that follow
+- Do not use "orphaned MCP servers" in the ad until the audit checks them.
+- Optional extra ad line from the safety angle: "Never deletes unsaved work."
