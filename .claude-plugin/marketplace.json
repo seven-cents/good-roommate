@@ -1,6 +1,6 @@
 {
   "name": "good-roommate",
-  "owner": { "name": "<OWNER>" },
+  "owner": { "name": "seven-cents" },
   "plugins": [
     {
       "name": "good-roommate",
