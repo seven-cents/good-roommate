@@ -1,16 +1,92 @@
 <p align="center"><img src="logo/mark.svg" width="96" alt="Good Roommate logo"></p>
 
-# Good Roommate
+<h1 align="center">Good Roommate</h1>
 
-**Teach your AI coding agent to be a good roommate.**
+<p align="center"><em>Your AI agent is a terrible roommate. This teaches it not to be.</em></p>
 
-Claude Code, Cursor and friends share your computer with everything else you run. They are great at starting things: dev servers, test browsers, git worktrees, scheduled runs. They are terrible at stopping them. Like a bad roommate, they leave dishes in the sink (servers), lights on (browsers burning CPU for weeks) and boxes in the hallway (old copies of your project). After a few weeks everything is slow and nobody knows why.
+<p align="center">
+<img alt="license MIT" src="https://img.shields.io/badge/license-MIT-4ade80">
+<img alt="node 18+" src="https://img.shields.io/badge/node-18%2B-7cc4ff">
+<img alt="zero dependencies" src="https://img.shields.io/badge/dependencies-0-4ade80">
+<img alt="audit first" src="https://img.shields.io/badge/audit-first%2C%20changes%20nothing-ffb454">
+</p>
 
-Good Roommate is a skill that is more than a cleanup tool: it is a habit. The agent keeps a list of what it starts, stops it before finishing, shares the machine and never touches what is not its own. For everything the habit missed, a built-in audit finds the leftovers and (only if you allow it) cleans the safe parts.
+<p align="center"><img src="assets/hero.png" alt="Found on one real machine by one audit: 3 hidden test browsers with 21 days of computer work each, 463 old Claude sessions, 3.3 GB of old downloads and history" width="900"></p>
 
-- Zero dependencies. Node.js 18+.
-- **Audit first.** The default run changes nothing.
+You know the roommate. Starts cooking, wanders off. Leaves the dishes in the sink, the lights on, the trash by the door. Nobody sees it happen, and a month later the whole place is slow and nobody knows why.
+
+AI coding agents do the same thing on your computer. They start dev servers, test browsers, git worktrees and scheduled runs, then finish the task and walk away. Good Roommate is a skill that teaches the agent the house rules: keep a list of what it starts, stop it before finishing, keep what you asked for, never lose unsaved work, say what it cleaned up. It is a habit, not just a cleanup tool. For everything the habit missed, a built-in audit finds the leftovers and, only if you allow it, cleans the safe parts.
+
+- Free, MIT, no account, no dependencies. Node.js 18+ for the audit.
+- **Audit first.** The default run changes nothing and lists every process it would stop.
 - **Config-driven.** It only touches what your config names.
+
+## Numbers
+
+All from this repository's own checks. Nothing here is a claim about other machines.
+
+| What | Result |
+|---|---|
+| Found by one audit of a real machine in daily use | 3 hidden test browsers (21 days of computer work each), 463 old sessions, 3.3 GB of old downloads and history |
+| Unit and sandbox tests (`node --test`) | 23 pass |
+| End-to-end checks with real processes and real git worktrees (`npm run strict`) | 37 pass |
+| Leftover memory freed by `--fix` in the sandbox (5 stand-in leftovers, 80 MB each) | about 500 MB |
+| Protected worktrees removed (dirty, staged-only, untracked, unmerged, detached, locked, squash-merged, keep-listed, outside the root) | 0 of 9 |
+| Habit trial, same task with and without the skill, no safety hint (1 run each) | Without: server and worktree left behind. With: both cleaned up |
+
+The habit trials are small (one run per cell). Method, results and what they do not show are in [`benchmarks/`](benchmarks/).
+
+## Before and after
+
+<p align="center"><img src="assets/before-after.png" alt="Same task, two agents: without the skill the preview server and worktree are left behind, with it both are cleaned up and the agent reports what it did" width="900"></p>
+
+## How it works
+
+<p align="center"><img src="assets/how-it-works.png" alt="The habit in four steps (start, finish, protect, say so) with the audit as the backup" width="900"></p>
+
+The full text of the habit is one short file: [`SKILL.md`](SKILL.md) (and [`AGENTS.md`](AGENTS.md) for other agents).
+
+## Install
+
+Send these as two separate prompts in Claude Code:
+
+```
+/plugin marketplace add <owner>/good-roommate
+/plugin install good-roommate@good-roommate
+```
+
+Or as a plain skill: `npx skills add <owner>/good-roommate`. For Cursor, Cline, Windsurf, Copilot and other agents, copy the rules file (habit only): see [`INSTALL.md`](INSTALL.md). Install only from this repository.
+
+Then ask Claude "clean up my machine", or use a command:
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/roommate` | Audit this machine. Changes nothing. |
+| `/roommate-setup` | Draft a config for this machine, save it only after a yes |
+| `/roommate-help` | Quick reference |
+
+Or run the script yourself:
+
+```
+node scripts/good-roommate.mjs            # audit, changes nothing
+node scripts/good-roommate.mjs --json     # same, machine-readable
+node scripts/good-roommate.mjs --fix      # only the cleanups your config allows
+node scripts/good-roommate.mjs --config path/to/file.json
+```
+
+## FAQ
+
+**Will it delete my work?** No. A worktree with uncommitted, staged, untracked or unmerged work is never removed, removal uses git's non-force command, and the default run changes nothing. See the safety model below.
+
+**Does it need a config file?** No. Without one it runs generic checks and fixes nothing. `/roommate-setup` drafts one for you.
+
+**How does it know a server is a leftover and not mine?** It does not. It stops only servers that match a pattern you wrote and are older than your limit, and it lists each one (process ID, age, command) first. Put anything you rely on in `keepProcessPatterns`.
+
+**Does it work with agents other than Claude Code?** The habit does, as a rules file (untested inside those tools). The audit script works on any machine with Node.js 18+, but the scheduled-task and transcript checks are specific to Claude Code.
+
+**Why "roommate"?** Because that is the problem: a shared computer, and a tenant who never cleans up after itself.
 
 ## What it checks
 
@@ -46,32 +122,6 @@ Good Roommate is a skill that is more than a cleanup tool: it is a habit. The ag
 - **Transcripts**: a conversation you started by hand with the same opening text as a scheduled task's prompt would be treated as an automated run once it is old enough.
 - **Platforms**: tested on Windows only. The checks are written for macOS and Linux too, but that is unverified until CI runs there.
 - **The habit is guidance, not enforcement.** In small trials agents followed it, but nothing forces an agent to.
-
-## Install
-
-As a skill:
-
-```
-npx skills add <owner>/good-roommate
-```
-
-As a Claude Code plugin:
-
-```
-/plugin marketplace add <owner>/good-roommate
-/plugin install good-roommate@good-roommate
-```
-
-Or just clone it and run `node scripts/good-roommate.mjs`.
-
-Then ask Claude "clean up my machine", or run it yourself:
-
-```
-node scripts/good-roommate.mjs            # audit, changes nothing
-node scripts/good-roommate.mjs --json     # same, machine-readable
-node scripts/good-roommate.mjs --fix      # only the cleanups your config allows
-node scripts/good-roommate.mjs --config path/to/file.json
-```
 
 ## Make the habit stick
 
