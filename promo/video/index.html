@@ -35,11 +35,11 @@ h2{font-size:92px;line-height:1.06;font-weight:900;letter-spacing:-3px}
 .hl{background:#ffb45422;border-radius:8px;padding:0 6px;box-shadow:0 0 0 2px #ffb45455}
 .glow{color:var(--amber);text-shadow:0 0 30px #ffb454aa}
 .cmd{color:var(--muted)}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:70px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:50px}
 .stat{background:var(--panel);border:2px solid var(--line);border-radius:30px;padding:44px 36px}
 .stat b{display:block;font-size:112px;font-weight:900;letter-spacing:-3px}
 .stat span{font-size:34px;color:var(--muted)}
-.meter{margin-top:60px;height:26px;border-radius:13px;background:var(--panel);border:2px solid var(--line);overflow:hidden}
+.meter{margin-top:40px;height:26px;border-radius:13px;background:var(--panel);border:2px solid var(--line);overflow:hidden}
 .meter div{height:100%;width:94%;background:linear-gradient(90deg,var(--green),var(--amber),var(--red));transform-origin:left}
 .mlabel{display:flex;justify-content:space-between;font-size:30px;color:var(--muted);margin-top:16px}
 .logo{display:flex;align-items:center;gap:26px;margin-bottom:46px}
@@ -54,6 +54,21 @@ h2{font-size:92px;line-height:1.06;font-weight:900;letter-spacing:-3px}
 .q{font-size:100px;font-weight:900;line-height:1.1;letter-spacing:-3px}
 .q em{font-style:normal;color:var(--accent)}
 .cap{position:absolute;left:100px;right:100px;bottom:230px;text-align:center;font-size:46px;font-weight:700;line-height:1.25;text-shadow:0 4px 24px #000}
+
+.proc{background:var(--panel);border:2px solid var(--line);border-radius:30px;overflow:hidden}
+.proc .hd{padding:30px 40px;border-bottom:2px solid var(--line);font-size:34px;color:var(--muted);font-weight:600}
+.proc .row{display:flex;align-items:center;gap:28px;padding:34px 40px;border-bottom:2px solid var(--line)}
+.proc .row:last-child{border-bottom:0}
+.proc .ic{width:92px;height:76px;border-radius:14px;border:4px solid var(--muted);position:relative;flex:none}
+.proc .ic:before{content:"";position:absolute;left:0;right:0;top:0;height:18px;background:var(--muted);opacity:.5}
+.proc .nm{flex:1;font-size:44px;font-weight:800;line-height:1.1}.proc .nm small{display:block;font-size:28px;color:var(--muted);font-weight:500;margin-top:6px}
+.proc .on{font-size:40px;font-weight:900;color:var(--amber);display:flex;align-items:center;gap:16px;white-space:nowrap}
+.proc .on .dot{background:var(--red)}
+.proc .on small{display:block;font-size:24px;color:var(--muted);font-weight:500}
+.bubble{margin-top:34px;background:#12261c;border:2px solid #2c5a41;border-radius:34px 34px 34px 8px;padding:30px 36px;font-size:38px;font-weight:600;line-height:1.35}
+.bubble small{display:block;font-size:26px;color:var(--green);font-weight:700;margin-bottom:10px;letter-spacing:.5px}
+#s4 .sc{justify-content:flex-start;padding-top:140px}
+#s5 .sc{justify-content:flex-start;padding-top:190px}
 </style>
 </head>
 <body>
@@ -64,31 +79,34 @@ h2{font-size:92px;line-height:1.06;font-weight:900;letter-spacing:-3px}
   <h1>Your AI coding agent is a terrible <span class="acc">roommate.</span></h1></div></div>
 
 <div id="s2" class="scene clip" data-start="4" data-duration="7" data-track-index="0" data-track-kind="graphics"><div class="sc">
-  <div class="chore"><i>🍽</i><div><b>Dishes in the sink</b><small>Dev servers left running</small></div></div>
-  <div class="chore"><i>💡</i><div><b>Lights left on</b><small>Test browsers nobody stopped</small></div></div>
+  <div class="chore"><i>🍽</i><div><b>Dishes in the sink</b><small>Apps it started and never closed</small></div></div>
+  <div class="chore"><i>💡</i><div><b>Lights left on</b><small>Hidden browser windows still running</small></div></div>
   <div class="chore"><i>📦</i><div><b>Boxes in the hallway</b><small>Old copies of your project</small></div></div></div></div>
 
 <div id="s3" class="scene clip" data-start="11" data-duration="4" data-track-index="0" data-track-kind="graphics"><div class="sc">
-  <div class="term"><div class="bar"><i></i><i></i><i></i><em>audit</em></div><div class="body">
-<div class="l cmd">$ good-roommate</div><div class="l"><span class="tag warn">WARN</span><span class="hl">3 leftover test browsers</span></div><div class="l">  pid 28172  <span class="glow">21.8 days</span> CPU</div><div class="l">  pid 27844  <span class="glow">21.8 days</span> CPU</div><div class="l">  pid 28472  <span class="glow">21.7 days</span> CPU</div></div></div>
+  <div class="proc"><div class="hd">Running on your computer right now (you can't see them)</div>
+    <div class="row"><div class="ic"></div><div class="nm">Test browser<small>opened by your AI agent</small></div><div class="on"><span class="dot"></span><div><span class="glow">21 days</span><small>of computer work</small></div></div></div>
+    <div class="row"><div class="ic"></div><div class="nm">Test browser<small>opened by your AI agent</small></div><div class="on"><span class="dot"></span><div><span class="glow">21 days</span><small>of computer work</small></div></div></div>
+    <div class="row"><div class="ic"></div><div class="nm">Test browser<small>opened by your AI agent</small></div><div class="on"><span class="dot"></span><div><span class="glow">21 days</span><small>of computer work</small></div></div></div></div>
   <div class="sub" id="s3sub" style="text-align:center">Still on. Nobody asked them to be.</div></div></div>
 
 <div id="s4" class="scene clip" data-start="15" data-duration="5" data-track-index="0" data-track-kind="graphics"><div class="sc">
   <h2>The computer is slow and nobody knows why.</h2>
   <div class="stats">
-    <div class="stat"><b class="amber" data-to="463" data-dec="0">0</b><span>old session transcripts</span></div>
-    <div class="stat"><b class="amber" data-to="2.2" data-dec="1">0</b><span>GB old browser copies</span></div>
-    <div class="stat"><b class="amber" data-to="1.1" data-dec="1">0</b><span>GB of old history</span></div>
-    <div class="stat"><b class="red" data-to="3" data-dec="0">0</b><span>stuck browsers</span></div>
+    <div class="stat"><b class="amber" data-to="463" data-dec="0">0</b><span>old Claude sessions piled up</span></div>
+    <div class="stat"><b class="amber" data-to="2.2" data-dec="1">0</b><span>GB of old downloaded browsers</span></div>
+    <div class="stat"><b class="amber" data-to="1.1" data-dec="1">0</b><span>GB of old chat history</span></div>
+    <div class="stat"><b class="red" data-to="3" data-dec="0">0</b><span>hidden browsers still running</span></div>
   </div>
   <div class="meter"><div></div></div><div class="mlabel"><span>Fresh</span><span>Fan never stops</span></div></div></div>
 
 <div id="s5" class="scene clip" data-start="20" data-duration="8" data-track-index="0" data-track-kind="graphics"><div class="sc">
   <div class="logo"><div class="mark"><svg viewBox="0 0 256 256"><defs><clipPath id="gr-clip12"><rect x="0" y="0" width="256" height="206"/></clipPath></defs><rect x="3" y="3" width="250" height="250" rx="54" fill="#0b1230" stroke="#2a3a78" stroke-width="6"/><path d="M52 112 L128 52 L204 112" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><g clip-path="url(#gr-clip12)"><circle cx="94" cy="146" r="21" fill="#fff"/><rect x="62" y="176" width="64" height="64" rx="32" fill="#fff"/><circle cx="162" cy="146" r="21" fill="#4ade80"/><rect x="130" y="176" width="64" height="64" rx="32" fill="#4ade80"/></g></svg></div><b>Good Roommate</b></div>
   <h2 style="margin-bottom:30px">Claude learns the house rules.</h2>
-  <div class="badge"><i>✓</i>Cleans up after itself</div>
-  <div class="badge"><i>✓</i>Shares the machine</div>
-  <div class="badge"><i>✓</i>Never touches what isn't its own</div></div></div>
+  <div class="badge"><i>✓</i>Turns off what it turned on</div>
+  <div class="badge"><i>✓</i>Doesn't hog your computer</div>
+  <div class="badge"><i>✓</i>Leaves your stuff alone</div>
+  <div class="bubble"><small>CLAUDE, AT THE END OF EVERY JOB</small>Done. Cleaned up: closed the preview, closed the test browser, removed the temp copy.</div></div></div>
 
 <div id="s6" class="scene clip" data-start="28" data-duration="4" data-track-index="0" data-track-kind="graphics"><div class="sc">
   <div class="big dim" style="color:var(--muted)">Not a cleanup tool.</div>
@@ -104,8 +122,8 @@ h2{font-size:92px;line-height:1.06;font-weight:900;letter-spacing:-3px}
 
 <div data-track-kind="captions" style="position:absolute;inset:0">
   <div id="c1" class="cap clip" data-start="0" data-duration="4" data-track-index="1">Your AI coding agent is a terrible roommate.</div>
-  <div id="c2" class="cap clip" data-start="4" data-duration="7" data-track-index="1">It leaves dev servers running like dishes in the sink. Test browsers on like lights nobody turned off. Old copies of your project stacked in the hallway.</div>
-  <div id="c3" class="cap clip" data-start="11" data-duration="4" data-track-index="1">I ran one check. Three test browsers, 21 days of CPU time each. Still on.</div>
+  <div id="c2" class="cap clip" data-start="4" data-duration="7" data-track-index="1">It leaves apps running like dishes in the sink. Hidden browsers on like lights nobody turned off. Old copies of your project stacked in the hallway.</div>
+  <div id="c3" class="cap clip" data-start="11" data-duration="4" data-track-index="1">I ran one check. Three hidden test browsers. 21 days of computer work each. Still on.</div>
   <div id="c4" class="cap clip" data-start="15" data-duration="5" data-track-index="1">Hundreds of old sessions. Gigabytes of leftovers. The computer is slow and nobody knows why.</div>
   <div id="c5" class="cap clip" data-start="20" data-duration="8" data-track-index="1">Good Roommate is a skill that makes Claude clean up after itself. It stops what it started, shares your machine, and never touches what isn't its own.</div>
   <div id="c6" class="cap clip" data-start="28" data-duration="4" data-track-index="1">It's not a cleanup tool. It's a habit.</div>
@@ -130,8 +148,9 @@ const pop = (els, t, step) => Q(els).forEach((e, i) => tl.fromTo(e, { opacity: 0
 tl.fromTo("#s1 .logo", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2)" }, 0.1);
 tl.fromTo("#s1 h1", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.5);
 [0.2, 2.6, 4.6].forEach((d, i) => tl.fromTo(Q("#s2 .chore")[i], { opacity: 0, x: -80 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 4 + d));
-tl.fromTo("#s3 .term", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5 }, 11.05);
-[0.3, 0.8, 1.5, 2.1, 2.7].forEach((d, i) => tl.fromTo(Q("#s3 .l")[i], { opacity: 0 }, { opacity: 1, duration: 0.05 }, 11 + d));
+tl.fromTo("#s3 .proc",{opacity:0,y:40},{opacity:1,y:0,duration:0.5},11.05);
+[0.6,1.3,2.0].forEach((d,i)=>tl.fromTo(Q("#s3 .row")[i],{opacity:0,x:-60},{opacity:1,x:0,duration:0.45,ease:"power3.out"},11+d));
+tl.fromTo("#s3 .on .dot",{opacity:1},{opacity:0.25,duration:0.4,yoyo:true,repeat:5,ease:"sine.inOut"},12.2);
 tl.fromTo("#s3sub", { opacity: 0 }, { opacity: 1, duration: 0.5 }, 13.4);
 tl.fromTo("#s4 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 15.05);
 pop("#s4 .stat", 15.3, 0.3);
@@ -143,6 +162,7 @@ tl.fromTo("#s4 .meter div", { scaleX: 0 }, { scaleX: 1, duration: 3.5, ease: "po
 pop("#s5 .logo", 20.05, 0);
 tl.fromTo("#s5 h2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 20.5);
 [1.8, 3.6, 5.4].forEach((d, i) => tl.fromTo(Q("#s5 .badge")[i], { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 20 + d));
+tl.fromTo("#s5 .bubble",{opacity:0,y:30},{opacity:1,y:0,duration:0.6,ease:"power3.out"},25.2);
 tl.fromTo("#s6 .big:first-child", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5 }, 28.1);
 tl.fromTo("#s6 .big:last-child", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2)" }, 29.2);
 tl.fromTo("#s7 .free", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2)" }, 32.1);
