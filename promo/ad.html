@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Good Roommate promo</title>
+<style>
+:root{--bg:#0a0c10;--panel:#12151c;--line:#232938;--text:#f2f4f8;--muted:#8a93a6;--amber:#ffb454;--red:#ff5f6d;--green:#4ade80;--accent:#7cc4ff}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;overflow:hidden;font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--text)}
+#wrap{position:fixed;inset:0;display:grid;place-items:center}
+#stage{width:1080px;height:1920px;position:absolute;left:50%;top:50%;background:var(--bg);overflow:hidden;transform-origin:center}
+#stage:before{content:"";position:absolute;inset:0;background:radial-gradient(900px 700px at 50% 20%,#16213a 0,transparent 70%),radial-gradient(700px 600px at 80% 100%,#1a1230 0,transparent 70%)}
+.scene{position:absolute;inset:0;padding:150px 80px;display:flex;flex-direction:column;justify-content:center;opacity:0;transition:opacity .35s;pointer-events:none}
+.scene.on{opacity:1}
+h1{font-size:132px;line-height:1.02;font-weight:800;letter-spacing:-3px}
+h2{font-size:96px;line-height:1.05;font-weight:800;letter-spacing:-2px}
+.sub{font-size:44px;color:var(--muted);margin-top:36px;line-height:1.3}
+.dim{color:var(--muted)}
+.amber{color:var(--amber)}.red{color:var(--red)}.green{color:var(--green)}.acc{color:var(--accent)}
+/* pop-in */
+.pop{opacity:0;transform:translateY(40px) scale(.96)}
+.on .pop{animation:pop .5s cubic-bezier(.2,.9,.3,1) forwards;animation-delay:calc(var(--d,0)*1s)}
+@keyframes pop{to{opacity:1;transform:none}}
+/* s1 tiles */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:80px}
+.tile{background:var(--panel);border:2px solid var(--line);border-radius:28px;height:200px;display:flex;align-items:center;gap:26px;padding:0 36px;font-size:44px;font-weight:600}
+.tile i{font-style:normal;font-size:64px}
+/* s2 chips */
+.chip{background:var(--panel);border:2px solid var(--line);border-radius:30px;padding:36px 44px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:center}
+.chip b{font-size:52px;font-weight:700}
+.chip span.n{font-size:56px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:20px}
+.pulse{width:28px;height:28px;border-radius:50%;background:var(--amber);display:block;animation:pl 1.2s infinite}
+@keyframes pl{50%{opacity:.25;transform:scale(.7)}}
+.chip small{display:block;font-size:30px;color:var(--muted);margin-top:6px;font-weight:500}
+.strike{position:relative;display:inline-block}
+.strike:after{content:"";position:absolute;left:-6px;right:-6px;top:55%;height:12px;background:var(--red);border-radius:6px;transform:scaleX(0);transform-origin:left}
+.on .strike:after{animation:strike .5s .9s forwards}
+@keyframes strike{to{transform:scaleX(1)}}
+/* terminal */
+.term{background:#0d1017;border:2px solid var(--line);border-radius:28px;overflow:hidden;box-shadow:0 40px 100px #0008}
+.bar{height:64px;background:#171b25;display:flex;align-items:center;gap:12px;padding:0 26px;border-bottom:2px solid var(--line)}
+.bar i{width:20px;height:20px;border-radius:50%;background:#2a3042;display:block}
+.bar em{margin-left:16px;font-style:normal;color:var(--muted);font:500 28px "Cascadia Mono",Consolas,monospace}
+.body{padding:36px 40px;font:500 36px/1.5 "Cascadia Mono",Consolas,monospace}
+.ln{opacity:0;white-space:nowrap}
+.on .ln{animation:fade .01s forwards;animation-delay:calc(var(--d)*1s)}
+@keyframes fade{to{opacity:1}}
+.tag{display:inline-block;min-width:150px;font-weight:700}
+.tag.ok{color:var(--green)}.tag.warn{color:var(--amber)}.tag.act{color:var(--accent)}
+.hl{background:#ffb45422;border-radius:8px;padding:0 6px;box-shadow:0 0 0 2px #ffb45455}
+.glow{color:var(--amber);text-shadow:0 0 30px #ffb454aa}
+.cmd{color:var(--muted)}
+/* stats */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:70px}
+.stat{background:var(--panel);border:2px solid var(--line);border-radius:30px;padding:44px 36px}
+.stat b{display:block;font-size:112px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-3px}
+.stat span{font-size:34px;color:var(--muted)}
+.meter{margin-top:60px;height:26px;border-radius:13px;background:var(--panel);border:2px solid var(--line);overflow:hidden}
+.meter div{height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--amber),var(--red))}
+.on .meter div{animation:fill 4s ease-out forwards}
+@keyframes fill{to{width:94%}}
+.mlabel{display:flex;justify-content:space-between;font-size:30px;color:var(--muted);margin-top:16px}
+/* logo */
+.logo{display:flex;align-items:center;gap:26px;margin-bottom:46px}
+.mark{width:104px;height:104px;border-radius:28px;background:linear-gradient(145deg,#7cc4ff,#4a7bff);display:grid;place-items:center;font-size:62px;color:#06101f;font-weight:900}
+.logo b{font-size:84px;letter-spacing:-2px}
+.badge{display:flex;align-items:center;gap:24px;background:var(--panel);border:2px solid var(--line);border-radius:26px;padding:28px 34px;margin-top:22px;font-size:42px;font-weight:600}
+.badge i{font-style:normal;width:62px;height:62px;border-radius:50%;background:#4ade8026;color:var(--green);display:grid;place-items:center;font-size:36px}
+/* free */
+.free{align-self:flex-start;background:var(--green);color:#04210f;font-size:150px;font-weight:900;padding:10px 70px;border-radius:200px;letter-spacing:-3px}
+.facts{margin-top:60px;font-size:54px;font-weight:600;line-height:1.5}
+/* final */
+.final{align-items:center;text-align:center}
+.final .q{font-size:104px;font-weight:800;line-height:1.1;letter-spacing:-2px}
+.final .q em{font-style:normal;color:var(--accent)}
+.final .logo{justify-content:center}
+.cap{position:absolute;left:60px;right:60px;bottom:120px;text-align:center;font-size:48px;font-weight:700;line-height:1.25;text-shadow:0 4px 24px #000;opacity:0;transition:opacity .25s}
+.cap.on{opacity:1}
+#ui{position:fixed;left:12px;bottom:12px;display:flex;gap:10px;align-items:center;font:14px system-ui;color:#aab;z-index:9}
+#ui button{background:#222a;color:#fff;border:1px solid #555;border-radius:8px;padding:8px 14px;font-size:14px}
+.rec #ui{display:none}
+.static .pop,.static .ln{opacity:1!important;transform:none!important;animation:none!important}
+.static .scene,.static .cap{transition:none}
+.static .meter div{width:94%;animation:none}
+.static .strike:after{transform:scaleX(1);animation:none}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+
+<div class="scene" data-t="0,4">
+  <h1>Your AI coding agent is really good at <span class="acc">starting</span> things.</h1>
+  <div class="tiles">
+    <div class="tile pop" style="--d:.5"><i>▶</i>Dev server</div>
+    <div class="tile pop" style="--d:.8"><i>◐</i>Test browser</div>
+    <div class="tile pop" style="--d:1.1"><i>⑂</i>Worktree</div>
+    <div class="tile pop" style="--d:1.4"><i>⏱</i>Scheduled run</div>
+  </div>
+</div>
+
+<div class="scene" data-t="4,9" id="s2">
+  <div class="chip pop" style="--d:.1"><div><b>Dev servers</b><small>started, never stopped</small></div><span class="n"><u class="pulse"></u>running</span></div>
+  <div class="chip pop" style="--d:.8"><div><b>Test browsers</b><small>still running</small></div><span class="n"><u class="pulse"></u>running</span></div>
+  <div class="chip pop" style="--d:1.5"><div><b>Git worktrees</b><small>full copies of the project</small></div><span class="n"><u class="pulse"></u>running</span></div>
+  <div class="chip pop" style="--d:2.2"><div><b>Scheduled runs</b><small>one leftover session each</small></div><span class="n"><u class="pulse"></u>running</span></div>
+</div>
+
+<div class="scene" data-t="9,13" id="s3">
+  <h1>It is not so good at <span class="strike red">stopping</span> them.</h1>
+  <div class="sub">Nothing crashes. Things just pile up quietly.</div>
+</div>
+
+<div class="scene" data-t="13,19">
+  <div class="term pop" style="--d:0">
+    <div class="bar"><i></i><i></i><i></i><em>audit</em></div>
+    <div class="body">
+      <div class="ln cmd" style="--d:.3">$ good-roommate</div>
+      <div class="ln" style="--d:.9"><span class="tag ok">OK</span>free memory 5 of 16 GB</div>
+      <div class="ln" style="--d:1.3"><span class="tag warn">WARN</span><span class="hl">3 leftover test browsers</span></div>
+      <div class="ln" style="--d:2.0"><span class="tag warn">WARN</span>browser pid 28172</div>
+      <div class="ln" style="--d:2.1">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;used <span class="glow">21.8 days</span> of CPU</div>
+      <div class="ln" style="--d:2.9"><span class="tag warn">WARN</span>browser pid 27844</div>
+      <div class="ln" style="--d:3.0">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;used <span class="glow">21.8 days</span> of CPU</div>
+      <div class="ln" style="--d:3.8"><span class="tag warn">WARN</span>browser pid 28472</div>
+      <div class="ln" style="--d:3.9">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;used <span class="glow">21.7 days</span> of CPU</div>
+    </div>
+  </div>
+  <div class="sub pop" style="--d:3.4;text-align:center">Still running. Nobody asked them to.</div>
+</div>
+
+<div class="scene" data-t="19,24" id="s5">
+  <h2>The machine is slow and nobody knows why.</h2>
+  <div class="stats">
+    <div class="stat pop" style="--d:.3"><b class="amber" data-to="463" data-dur="1.6">0</b><span>old session transcripts</span></div>
+    <div class="stat pop" style="--d:.6"><b class="amber" data-to="2.2" data-dec="1" data-dur="1.6">0</b><span>GB old browser copies</span></div>
+    <div class="stat pop" style="--d:.9"><b class="amber" data-to="1.1" data-dec="1" data-dur="1.6">0</b><span>GB of old history</span></div>
+    <div class="stat pop" style="--d:1.2"><b class="red" data-to="3" data-dur="1.2">0</b><span>stuck browsers</span></div>
+  </div>
+  <div class="meter pop" style="--d:1.5"><div></div></div>
+  <div class="mlabel pop" style="--d:1.5"><span>Fresh</span><span>Fan never stops</span></div>
+</div>
+
+<div class="scene" data-t="24,31">
+  <div class="logo pop" style="--d:0"><div class="mark">G</div><b class="NAME">Good Roommate</b></div>
+  <div class="term pop" style="--d:.3">
+    <div class="bar"><i></i><i></i><i></i><em>audit</em></div>
+    <div class="body" style="font-size:31px">
+      <div class="ln" style="--d:.9"><span class="tag act">ACTION</span>3 test browsers</div>
+      <div class="ln" style="--d:1.3"><span class="tag act">ACTION</span>merged, clean worktrees</div>
+      <div class="ln" style="--d:1.7"><span class="tag act">ACTION</span>13 old automated transcripts</div>
+      <div class="ln" style="--d:2.1"><span class="tag warn">WARN</span>unsaved work in 1 worktree: kept</div>
+    </div>
+  </div>
+  <div class="badge pop" style="--d:2.6"><i>✓</i>Audit first. Changes nothing</div>
+  <div class="badge pop" style="--d:3.6"><i>✓</i>Unsaved work is never touched</div>
+  <div class="badge pop" style="--d:4.6"><i>✓</i>Only cleans what you allow</div>
+</div>
+
+<div class="scene" data-t="31,34">
+  <div class="free pop" style="--d:.1">FREE</div>
+  <div class="facts"><div class="pop" style="--d:.5">1 skill</div><div class="pop" style="--d:.8">0 dependencies</div><div class="pop dim" style="--d:1.1">No account. No signup.</div></div>
+</div>
+
+<div class="scene final" data-t="34,99">
+  <div class="logo pop" style="--d:.1"><div class="mark">G</div><b class="NAME">Good Roommate</b></div>
+  <div class="q pop" style="--d:.4">Ask your <em>Claude</em> agent if <em class="NAME">Good Roommate</em> could help your workflow.</div>
+</div>
+
+<div class="cap" id="cap"></div>
+</div></div>
+
+<div id="ui"><button id="play">Play / restart (Space)</button><span id="clock">0.0 s</span><label><input type="checkbox" id="capsOn" checked> captions</label></div>
+
+<script>
+const NAME='Good Roommate';
+const END=38.8;
+const CAPS=[
+ [0,4,'Your AI coding agent is really good at starting things.'],
+ [4,9,'Dev servers. Test browsers. Git worktrees. Scheduled runs.'],
+ [9,13,'It is not so good at stopping them.'],
+ [13,19,'I ran one check. Three test browsers, each with 21 days of CPU time. Still running.'],
+ [19,24,'Hundreds of idle sessions. Gigabytes of old copies. The machine is slow and nobody knows why.'],
+ [24,31,NAME+' finds exactly that mess. One line per finding. It changes nothing until you say so, and it never touches unsaved work.'],
+ [31,34,"It's a free skill. No dependencies."]
+];
+const stage=document.getElementById('stage'),scenes=[...document.querySelectorAll('.scene')],cap=document.getElementById('cap'),clock=document.getElementById('clock');
+document.querySelectorAll('.NAME').forEach(e=>e.textContent=NAME);
+if(location.search.includes('rec'))document.documentElement.classList.add('rec');
+function fit(){const s=Math.min(innerWidth/1080,innerHeight/1920);stage.style.transform='translate(-50%,-50%) scale('+s+')'}
+addEventListener('resize',fit);fit();
+let t0=null,raf=0,active=new Set();
+function countUp(el,now){const to=+el.dataset.to,dur=+el.dataset.dur,dec=+(el.dataset.dec||0),st=el._st;const p=Math.min(1,(now-st)/(dur*1000));const e=1-Math.pow(1-p,3);el.textContent=(to*e).toFixed(dec);if(p<1)el._raf=requestAnimationFrame(n=>countUp(el,n));else el.textContent=to.toFixed(dec)}
+function show(i,on){const sc=scenes[i];if(on){sc.classList.add('on');sc.querySelectorAll('[data-to]').forEach(el=>{el._st=performance.now()+((+el.closest('.pop')?.style.getPropertyValue('--d')||0)*0);el._raf=requestAnimationFrame(n=>countUp(el,n))})}else{sc.classList.remove('on');sc.querySelectorAll('[data-to]').forEach(el=>{cancelAnimationFrame(el._raf);el.textContent=(0).toFixed(+(el.dataset.dec||0))})}}
+const STATIC=location.search.includes('static');
+if(STATIC)stage.classList.add('static');
+function tick(now){const t=STATIC?+new URLSearchParams(location.search).get('at'):(now-t0)/1000;clock.textContent=t.toFixed(1)+' s';
+ scenes.forEach((sc,i)=>{const[a,b]=sc.dataset.t.split(',').map(Number);const want=t>=a&&t<b;if(want!==active.has(i)){want?active.add(i):active.delete(i);show(i,want)}});
+ const c=CAPS.find(c=>t>=c[0]&&t<c[1]);if(c&&document.getElementById('capsOn').checked){cap.textContent=c[2];cap.classList.add('on')}else cap.classList.remove('on');
+ if(t<END)raf=requestAnimationFrame(tick)}
+function start(){cancelAnimationFrame(raf);scenes.forEach((s,i)=>{show(i,false)});active.clear();
+ // restart CSS animations
+ scenes.forEach(s=>{s.style.display='none';void s.offsetWidth;s.style.display=''});
+ t0=performance.now();raf=requestAnimationFrame(tick)}
+document.getElementById('play').onclick=start;
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();start()}});
+if(location.search.includes('at=')){/* debug: jump */const at=+new URLSearchParams(location.search).get('at');t0=performance.now()-at*1000;raf=requestAnimationFrame(tick)}
+</script>
+</body>
+</html>
