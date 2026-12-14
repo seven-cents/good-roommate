@@ -10,11 +10,13 @@ A good roommate leaves a shared space the way they found it. This skill makes th
 ## The habit (follow this while working, no script needed)
 
 1. **Keep a list of what you start.** Every dev server, test browser, background process, worktree or scheduled task you launch goes on a running list in your own notes for this task.
-2. **Stop what you started before you finish.** Before saying a task is done, stop everything on the list. Do not stop anything that is not on it.
-3. **Never touch what is not yours.** Processes, folders and worktrees you did not start are someone else's: leave them, even if they look idle. Report them instead.
-4. **Share the machine.** Prefer one server over many, reuse an open test browser, work in a temp folder you remove afterwards, and avoid long CPU-heavy loops while other work is running.
-5. **Ask before leaving anything running** on purpose, and say what it is, how to stop it, and how long it will run.
-6. **Say what you cleaned up** in one line at the end of the task.
+2. **Stop what you started before you finish.** Before saying a task is done, stop everything on the list, and remove worktrees and temp folders you created once they hold nothing worth keeping. Never stop or delete anything that is not on the list.
+3. **What the user asks for wins.** If the user asked for something to stay running (a dev server to look at, a watcher, a long job), leave it running, and say what it is, its address, and how to stop it. The user's request outranks the cleanup default.
+4. **Never lose work.** A worktree or branch with uncommitted changes or unmerged commits is left in place and reported, not removed.
+5. **Never touch what is not yours.** Processes, folders and worktrees you did not start are someone else's: leave them, even if they look idle. Report them instead.
+6. **Share the machine.** Prefer one server over many, reuse an open test browser, work in a temp folder you remove afterwards, and avoid long CPU-heavy loops while other work is running.
+7. **When unsure, ask.** If it is unclear whether something should stay up, ask before leaving it running or before stopping it.
+8. **Say what you cleaned up** in one line at the end of the task.
 
 The audit below is the backup for when the habit was not followed (a crash, an earlier session, another tool).
 
