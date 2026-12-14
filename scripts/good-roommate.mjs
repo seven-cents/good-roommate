@@ -39,6 +39,8 @@ export function defaults() {
     defaultBranch: null,
     cpuWarnDays: 1,
     cpuWatchNames: ['webkit', 'node', 'claude', 'chrom'],
+    helperNames: ['node', 'python', 'python3', 'uv', 'uvx', 'bun', 'deno', 'npx', 'claude'],
+    helperPatterns: ['mcp-server', 'modelcontextprotocol', '-mcp', 'mcp@', '--replay-user-messages'],
     diskWarnGB: 15,
     memTightGB: 3.5,
     memLowGB: 2,
@@ -48,7 +50,7 @@ export function defaults() {
 
 export function mergeConfig(user) {
   const cfg = { ...defaults(), ...(user || {}) };
-  for (const k of ['worktreeRoots', 'serverPatterns', 'keepPaths', 'keepProcessPatterns', 'allowFix', 'browserPatterns']) {
+  for (const k of ['worktreeRoots', 'serverPatterns', 'keepPaths', 'keepProcessPatterns', 'allowFix', 'browserPatterns', 'helperNames', 'helperPatterns']) {
     if (!Array.isArray(cfg[k])) cfg[k] = defaults()[k];
   }
   return cfg;
@@ -142,7 +144,17 @@ export function planProcesses(procs, cfg, now, selfPid = process.pid) {
   const cpuHogs = procs.filter(
     (p) => !safe.has(p.pid) && p.cpu > cfg.cpuWarnDays * 86400 && watch.some((w) => String(p.name).toLowerCase().includes(w)),
   );
-  return { serversAll, serversOld, browsersAll, browsersBad, shells, cpuHogs };
+  // Helper programs (MCP servers, background Claude sessions) whose parent is gone. Report only, never stopped.
+  const helperNames = cfg.helperNames.map(baseName);
+  const helpers = procs.filter(
+    (p) =>
+      ok(p) &&
+      helperNames.includes(baseName(p.name)) &&
+      matchesAny(p.cmd, cfg.helperPatterns) &&
+      (!alive.has(p.ppid) || p.ppid === 1) &&
+      ageMs(p.start, now) > cfg.orphanGraceMinutes * 60e3,
+  );
+  return { serversAll, serversOld, browsersAll, browsersBad, shells, cpuHogs, helpers };
 }
 
 /** Parse `git worktree list --porcelain`. */
@@ -387,6 +399,19 @@ export function findConfig(argvConfig, cwd = process.cwd()) {
 
 // ---------------------------------------------------------------- the audit
 
+/** Days after which Claude Code's own sweep removes agent worktrees (its `cleanupPeriodDays` setting, default 30). */
+export function builtInSweepDays(claudeDir) {
+  try {
+    const n = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8')).cleanupPeriodDays;
+    if (Number.isFinite(n) && n >= 1) return n;
+  } catch {
+    /* no settings file */
+  }
+  return 30;
+}
+
+const sumMb = (list) => Math.round(list.reduce((a, p) => a + (p.mem || 0), 0) / 1048576);
+
 export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now), hasConfig = true }) {
   const findings = [];
   const say = (level, check, msg, extra) => findings.push({ level, check, msg, ...extra });
@@ -445,12 +470,16 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
       say('OK', 'servers', `dev/test servers running: ${plan.serversAll.length} (${plan.serversOld.length} older than ${cfg.serverMaxAgeHours} h)`);
       stop(plan.serversOld, 'servers', 'servers', `stale dev/test servers (${mb(plan.serversOld.reduce((a, p) => a + (p.mem || 0), 0))} MB)`);
     }
-    if (plan.browsersBad.length) stop(plan.browsersBad, 'browsers', 'browsers', 'leftover test-browser processes');
+    if (plan.browsersBad.length) stop(plan.browsersBad, 'browsers', 'browsers', `leftover test-browser processes (holding ${sumMb(plan.browsersBad)} MB of memory)`);
     else say('OK', 'browsers', 'no leftover test-browser processes');
     for (const p of plan.cpuHogs)
-      say('WARN', 'cpu', `${p.name} (pid ${p.pid}) has used ${Math.round((p.cpu / 86400) * 10) / 10} days of CPU time`);
+      say('WARN', 'cpu', `${p.name} (pid ${p.pid}) has used ${Math.round((p.cpu / 86400) * 10) / 10} days of CPU time${sumMb([p]) >= 1 ? `, holding ${sumMb([p])} MB of memory` : ''}`);
     if (plan.shells.length) stop(plan.shells, 'shells', 'shells', 'orphaned shell processes');
     else say('OK', 'shells', 'no orphaned shells');
+    if (plan.helpers.length) {
+      const ids = plan.helpers.slice(0, 8).map((p) => p.pid).join(', ');
+      say('WARN', 'helpers', `${plan.helpers.length} possible orphaned helper program(s) (MCP servers or background Claude sessions whose parent is gone), holding ${sumMb(plan.helpers)} MB: pids ${ids}${plan.helpers.length > 8 ? ', ...' : ''}. Report only, nothing was stopped; check them before ending any`);
+    } else say('OK', 'helpers', 'no orphaned helper programs');
   }
 
   // 5. worktrees and husks
@@ -458,6 +487,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   if (!roots.length) say('OK', 'worktrees', 'no worktree roots configured, worktrees not checked');
   else if (!gitOk) say('WARN', 'worktrees', 'git not found, worktrees not checked');
   else {
+    say('OK', 'worktrees', `note: Claude Code's own sweep removes the worktrees it created after ${builtInSweepDays(claudeDir)} days; this check covers the time in between and worktrees it did not create`);
     const remove = [];
     const dirty = [];
     const unmerged = [];

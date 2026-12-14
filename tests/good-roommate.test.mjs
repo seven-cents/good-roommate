@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   matchesPattern, matchesAny, planProcesses, decideWorktree, parseWorktreeList, taskSignature,
-  matchesSignature, hasSelfArchive, isOldEnough, parseClock, parsePs, mergeConfig, runAudit, emptyTree, skillBody,
+  matchesSignature, hasSelfArchive, isOldEnough, parseClock, parsePs, mergeConfig, runAudit, emptyTree, skillBody, builtInSweepDays,
 } from '../scripts/good-roommate.mjs';
 
 const H = 3600e3;
@@ -21,6 +21,38 @@ test('pattern matching: substring, case and slash insensitive, re: prefix', () =
   assert.ok(!matchesPattern('abc', 're:(')); // bad regex never matches
   assert.ok(matchesAny('a b c', ['zzz', 'B']));
   assert.ok(!matchesAny('a', []));
+});
+
+test('helpers: orphaned MCP servers and background Claude sessions are reported, never stopped', () => {
+  const cfg = mergeConfig({ allowFix: ['servers', 'browsers', 'shells', 'worktrees', 'husks', 'transcripts'] });
+  const procs = [
+    proc({ pid: 2000, ppid: 9999, name: 'node', cmd: 'node /x/notion-mcp-server/index.js', start: now - 3 * H, mem: 50 * 1048576 }), // parent gone
+    proc({ pid: 2001, ppid: 2000, name: 'node', cmd: 'node /x/other-mcp-server/index.js', start: now - 3 * H }), // parent alive
+    proc({ pid: 2002, ppid: 1, name: 'claude.exe', cmd: 'claude --replay-user-messages', start: now - 3 * H }), // orphaned session
+    proc({ pid: 2003, ppid: 9999, name: 'node', cmd: 'node unrelated.js', start: now - 3 * H }), // not a helper
+    proc({ pid: 2004, ppid: 9999, name: 'node', cmd: 'node a-mcp-server.js', start: now - 60e3 }), // too young
+  ];
+  const plan = planProcesses(procs, cfg, now, 1);
+  assert.deepEqual(plan.helpers.map((p) => p.pid).sort(), [2000, 2002]);
+  const kept = planProcesses(procs, mergeConfig({ keepProcessPatterns: ['notion'] }), now, 1);
+  assert.deepEqual(kept.helpers.map((p) => p.pid), [2002]);
+  const f = runAudit({ cfg, fix: true, now, procs, hasConfig: true }).find((x) => x.check === 'helpers');
+  assert.equal(f.level, 'WARN');
+  assert.match(f.msg, /2 possible orphaned helper/);
+  assert.match(f.msg, /Report only/);
+});
+
+test('built-in sweep days: reads cleanupPeriodDays, defaults to 30', () => {
+  const dir = tmp();
+  try {
+    assert.equal(builtInSweepDays(dir), 30);
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ cleanupPeriodDays: 7 }));
+    assert.equal(builtInSweepDays(dir), 7);
+    fs.writeFileSync(path.join(dir, 'settings.json'), '{bad json');
+    assert.equal(builtInSweepDays(dir), 30);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('servers: only configured patterns, old enough, never keep-listed or self', () => {

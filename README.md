@@ -21,6 +21,7 @@ Good Roommate is a skill that is more than a cleanup tool: it is a habit. The ag
 | Test browsers | Playwright/Puppeteer browser processes that are old, or whose parent is gone | yes (`browsers`) |
 | CPU leaks | Any watched process with days of CPU time (stuck browsers) | no |
 | Orphaned shells | Shell helper processes whose parent is gone | yes (`shells`) |
+| Orphaned helpers | MCP servers and background Claude sessions whose parent is gone (the most-reported leftover) | no (report only; check before ending any) |
 | Worktrees | Git worktrees under your roots that are merged into the default branch **and** clean | yes (`worktrees`) |
 | Empty leftovers | Empty folders left behind where a worktree used to be | yes (`husks`) |
 | Scheduled tasks | Claude Code tasks (`~/.claude/scheduled-tasks/*/SKILL.md`) with no self-archive last step, which leave one session behind per run | no (report) |
@@ -89,6 +90,7 @@ Looked up in this order: `--config`, `./good-roommate.config.json`, `./.claude/g
 | `allowFix` | `[]` | `servers`, `browsers`, `shells`, `worktrees`, `husks`, `transcripts` |
 | `transcriptDays` | 3 | Age for automated-run transcripts (0 = never) |
 | `worktreeMinAgeHours` | 12 | Younger worktrees are left alone |
+| `helperNames` / `helperPatterns` | node, python, uv, claude ... / `mcp-server`, `modelcontextprotocol`, `-mcp`, `--replay-user-messages` | What counts as a helper program for the orphan report |
 | `gitFetch` | false | `git fetch origin` before judging "merged" |
 | `defaultBranch` | detected | Branch worktrees must be merged into |
 | `cpuWarnDays` | 1 | CPU-time leak warning |
