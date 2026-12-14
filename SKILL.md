@@ -34,7 +34,7 @@ To make the habit apply in every session, not only when this skill loads, the us
    - `ACTION` = a cleanup the config allows is waiting (it would be done by `--fix`).
    - `helpers` WARN lines (orphaned MCP servers or background Claude sessions) are report only. Never stop one without asking, because it may belong to a session that is still in use.
    - `WARN` = needs a person: a worktree with unsaved or unmerged work, a process the OS refuses to end, a cleanup the config does not allow, a scheduled task without a self-archive step, a big cache.
-3. If there are `ACTION` lines, show the list and ask before fixing. Only after a yes:
+3. If there are `ACTION` lines, show the list, including the process lines under each (pid, age, command), and ask before fixing. Ask in particular whether any listed server is one the user started and still uses: the tool cannot tell. Only after a yes:
    ```
    node scripts/good-roommate.mjs --fix
    ```

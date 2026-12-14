@@ -39,6 +39,14 @@ Good Roommate is a skill that is more than a cleanup tool: it is a habit. The ag
 7. **Transcripts** are deleted only when their first lines match a recurring scheduled task's prompt. Tasks whose prompt starts with "One-time" are skipped. Normal conversations are never matched.
 8. Caches, browser downloads and unknown processes are reported only.
 
+## Known limits (read before enabling `--fix`)
+
+- **It cannot tell who started a server.** A server is stopped when it matches a pattern you wrote and is older than the limit. A dev server you started yourself this morning and still use looks the same. The audit lists each process (pid, age, command line) so you can check before running `--fix`; use `keepProcessPatterns` for anything you rely on.
+- **Worktrees**: an empty, clean worktree older than `worktreeMinAgeHours` (a branch with no commits yet) counts as merged and is removed. Squash-merged branches are never removed (reported only).
+- **Transcripts**: a conversation you started by hand with the same opening text as a scheduled task's prompt would be treated as an automated run once it is old enough.
+- **Platforms**: tested on Windows only. The checks are written for macOS and Linux too, but that is unverified until CI runs there.
+- **The habit is guidance, not enforcement.** In small trials agents followed it, but nothing forces an agent to.
+
 ## Install
 
 As a skill:
@@ -118,10 +126,11 @@ WARN Playwright keeps old browser versions: chromium, webkit
 ## Tests
 
 ```
-node --test
+node --test        # 23 unit and sandbox tests
+npm run strict     # 37 end-to-end checks: real processes, real git worktrees, a fake home folder
 ```
 
-The tests use temp folders, fake process lists and throwaway git repos. They never touch the real machine.
+The tests use temp folders, fake process lists and throwaway git repos. They never touch the real machine. `npm run strict` covers dirty, staged, untracked, unmerged, detached, locked, squash-merged and out-of-root worktrees, keep-lists, look-alike processes, old human versus automated transcripts, hostile configs and idempotence.
 
 ## License
 

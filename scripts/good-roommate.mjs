@@ -423,12 +423,17 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   const isKept = (p) => keepPaths.some((k) => isUnder(p, k));
 
   /** One reporting rule for every fixable finding. */
-  const act = (key, check, n, what, doIt) => {
+  const act = (key, check, n, what, doIt, items) => {
     if (!n) return;
-    if (!allowed(key)) return say('WARN', check, `${n} ${what} (cleanup "${key}" is not enabled in the config, nothing changed)`);
-    if (!fix) return say('ACTION', check, `${n} ${what} would be cleaned (run with --fix)`);
+    const extra = items && items.length ? { items } : undefined;
+    if (!allowed(key)) return say('WARN', check, `${n} ${what} (cleanup "${key}" is not enabled in the config, nothing changed)`, extra);
+    if (!fix) return say('ACTION', check, `${n} ${what} would be cleaned (run with --fix)`, extra);
     return doIt();
   };
+
+  /** One line per process so the person can see exactly what would be stopped: pid, age, start of the command line. */
+  const describe = (list) =>
+    list.slice(0, 8).map((p) => `pid ${p.pid}, ${p.start > 0 ? Math.round(((now - p.start) / HOUR) * 10) / 10 + ' h old' : 'age unknown'}, ${String(p.cmd || p.name).replace(/\s+/g, ' ').slice(0, 110)}`).concat(list.length > 8 ? [`... and ${list.length - 8} more`] : []);
 
   // 1. memory and disk
   const { free, total } = freeMemory();
@@ -463,7 +468,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
         const r = stopProcesses(list.map((p) => p.pid));
         if (r.refused.length) say('WARN', check, `${r.refused.length} process(es) could not be ended by the OS (pids ${r.refused.join(', ')}); a restart of the machine clears them`);
         say('ACTION', check, `stopped ${r.stopped} of ${list.length} ${what}`);
-      });
+      }, describe(list));
 
     if (!cfg.serverPatterns.length) say('OK', 'servers', 'no server patterns configured, dev/test servers not checked');
     else {
@@ -703,7 +708,10 @@ export function main(argv = process.argv.slice(2)) {
   if (argv.includes('--json')) {
     console.log(JSON.stringify({ mode: fix ? 'fix' : 'audit', config: hasConfig ? cfgFile : null, findings }, null, 2));
   } else {
-    for (const f of findings) console.log(`${f.level} ${f.msg}`);
+    for (const f of findings) {
+      console.log(`${f.level} ${f.msg}`);
+      for (const i of f.items || []) console.log(`    - ${i}`);
+    }
   }
   return 0;
 }

@@ -42,6 +42,17 @@ test('helpers: orphaned MCP servers and background Claude sessions are reported,
   assert.match(f.msg, /Report only/);
 });
 
+test('server and browser findings list each process (pid, age, command) so a person can confirm before --fix', () => {
+  const cfg = mergeConfig({ serverPatterns: ['my-dev-app'], allowFix: ['servers'], serverMaxAgeHours: 4 });
+  const procs = [proc({ pid: 3000, name: 'node', cmd: 'node   C:\\work\\my-dev-app\\server.js --port 5173', start: now - 6 * H })];
+  const f = runAudit({ cfg, fix: false, now, procs, hasConfig: true }).find((x) => x.check === 'servers' && x.level === 'ACTION');
+  assert.ok(f, 'server action finding exists');
+  assert.equal(f.items.length, 1);
+  assert.match(f.items[0], /^pid 3000, 6 h old, node C:\\work\\my-dev-app\\server\.js --port 5173$/);
+  const notEnabled = runAudit({ cfg: mergeConfig({ serverPatterns: ['my-dev-app'], serverMaxAgeHours: 4 }), fix: false, now, procs, hasConfig: true }).find((x) => x.check === 'servers' && x.level === 'WARN');
+  assert.ok(notEnabled && notEnabled.items.length === 1, 'items also shown when the cleanup is not enabled');
+});
+
 test('built-in sweep days: reads cleanupPeriodDays, defaults to 30', () => {
   const dir = tmp();
   try {
