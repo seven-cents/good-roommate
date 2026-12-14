@@ -153,7 +153,8 @@ test('finding 9: regex keep patterns match both slash spellings; bad patterns an
 test('finding 9: configured paths expand environment variables and resolve relative to the config folder', () => {
   process.env.GR_TEST_DIR = path.join(os.tmpdir(), 'gr-env-test');
   assert.equal(resolveConfigured('$GR_TEST_DIR/x', null), path.resolve(process.env.GR_TEST_DIR, 'x'));
-  assert.equal(resolveConfigured('%GR_TEST_DIR%\\y', null), path.resolve(process.env.GR_TEST_DIR, 'y'));
+  const winStyle = process.platform === 'win32' ? '%GR_TEST_DIR%\\y' : '%GR_TEST_DIR%/y';
+  assert.equal(resolveConfigured(winStyle, null), path.resolve(process.env.GR_TEST_DIR, 'y'));
   const base = path.join(os.tmpdir(), 'gr-base');
   assert.equal(resolveConfigured('sub/z', base), path.resolve(base, 'sub', 'z'));
 });
@@ -241,7 +242,7 @@ test('finding 11: a failing section is reported and the rest of the report survi
   try {
     const file = path.join(dir, 'not-a-folder.txt');
     fs.writeFileSync(file, 'x');
-    const f = runAudit({ cfg: mergeConfig({ scheduledTasksDir: file, cacheDirs: [{ name: 'x' }, 5] }), fix: false, procs: [], hasConfig: true });
+    const f = runAudit({ cfg: mergeConfig({ scheduledTasksDir: file, cacheDirs: [{ name: 'x' }, 5, { name: 'real', path: dir }] }), fix: false, procs: [], hasConfig: true });
     assert.ok(f.some((x) => x.check === 'transcripts' && /failed and was skipped/.test(x.msg)), 'the failing section is named');
     assert.ok(f.some((x) => x.check === 'memory'), 'earlier results are still there');
     assert.ok(f.some((x) => x.check === 'caches'), 'later results are still there');
