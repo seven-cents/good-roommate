@@ -1,0 +1,58 @@
+// Every setting, with its default. JSON does not allow comments: copy this file,
+// delete the comments, and save it as good-roommate.config.json.
+{
+  // Folders whose direct children are git worktrees. "~" means the home folder.
+  "worktreeRoots": ["~/worktrees"],
+
+  // Command-line fragments that mark a dev or test server. Case-insensitive,
+  // slashes ignored. Start with "re:" for a regular expression. Empty = servers not checked.
+  "serverPatterns": ["vite", "next dev", "re:server\\.(js|cjs)\\b"],
+  // Only these program names are considered servers (".exe" ignored).
+  "serverProcessNames": ["node", "python", "python3", "ruby", "bun", "deno", "php"],
+  // A matching server older than this is stale.
+  "serverMaxAgeHours": 4,
+
+  // Command-line fragments of test browsers (Playwright, Puppeteer).
+  "browserPatterns": ["ms-playwright", "puppeteer", "playwright_chromiumdev_profile"],
+  // Test browsers older than this, or whose parent is gone for longer than the grace period.
+  "browserMaxAgeHours": 2,
+  "orphanGraceMinutes": 10,
+
+  // Shell program names counted as orphaned when their parent is gone and they are older than shellMaxAgeHours.
+  // Default on Windows: ["bash.exe", "conhost.exe"]; elsewhere: [] (nothing).
+  "shellNames": [],
+  "shellMaxAgeHours": 1,
+
+  // NEVER touched: paths (folders, worktrees, transcripts) and processes (command-line fragments).
+  "keepPaths": ["~/worktrees/important-experiment"],
+  "keepProcessPatterns": ["my-long-running-service"],
+
+  // Which cleanups --fix may do. Anything not listed is only reported.
+  // Choices: servers, browsers, shells, worktrees, husks, transcripts
+  "allowFix": ["servers", "browsers", "worktrees", "husks"],
+
+  // Transcripts of recurring scheduled runs older than this many days may be deleted ("transcripts" in allowFix). 0 = never.
+  "transcriptDays": 3,
+  "transcriptRoots": null,          // default ~/.claude/projects
+  "scheduledTasksDir": null,        // default ~/.claude/scheduled-tasks
+  "selfArchivePatterns": ["archive_session"], // text a scheduled task must contain as its last step
+
+  // Worktrees younger than this are left alone (a fresh branch looks "merged").
+  "worktreeMinAgeHours": 12,
+  // Fetch origin before judging "merged" (updates remote-tracking refs only).
+  "gitFetch": false,
+  // Default branch to compare against. null = detect (origin/HEAD, main, master).
+  "defaultBranch": null,
+
+  // Warn when one watched process has used this many days of CPU time.
+  "cpuWarnDays": 1,
+  "cpuWatchNames": ["webkit", "node", "claude", "chrom"],
+
+  // Thresholds.
+  "diskWarnGB": 15,
+  "memTightGB": 3.5,
+  "memLowGB": 2,
+
+  // Extra folders whose size is reported (never cleaned).
+  "cacheDirs": [{ "name": "build cache", "path": "~/.cache/my-tool", "warnMB": 2000 }]
+}

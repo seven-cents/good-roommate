@@ -1,0 +1,11 @@
+{
+  "worktreeRoots": ["~/worktrees"],
+  "serverPatterns": ["vite", "next dev", "webpack serve", "http-server", "npm run dev", "npm run preview"],
+  "serverMaxAgeHours": 4,
+  "browserMaxAgeHours": 2,
+  "keepPaths": [],
+  "keepProcessPatterns": [],
+  "allowFix": ["servers", "browsers", "shells", "worktrees", "husks"],
+  "transcriptDays": 3,
+  "gitFetch": true
+}

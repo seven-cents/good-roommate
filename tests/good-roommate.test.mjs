@@ -1,0 +1,214 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import {
+  matchesPattern, matchesAny, planProcesses, decideWorktree, parseWorktreeList, taskSignature,
+  matchesSignature, hasSelfArchive, isOldEnough, parseClock, parsePs, mergeConfig, runAudit, emptyTree, skillBody,
+} from '../scripts/good-roommate.mjs';
+
+const H = 3600e3;
+const now = Date.UTC(2026, 0, 1, 12);
+const proc = (o) => ({ pid: 100, ppid: 50, name: 'node', cmd: '', start: now, cpu: 0, mem: 1e6, ...o });
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gr-test-'));
+
+test('pattern matching: substring, case and slash insensitive, re: prefix', () => {
+  assert.ok(matchesPattern('C:\\Work\\Preview.cjs --port 1', 'work/preview'));
+  assert.ok(!matchesPattern('abc', 'xyz'));
+  assert.ok(matchesPattern('vite --port 5173', 're:port \\d+'));
+  assert.ok(!matchesPattern('abc', 're:(')); // bad regex never matches
+  assert.ok(matchesAny('a b c', ['zzz', 'B']));
+  assert.ok(!matchesAny('a', []));
+});
+
+test('servers: only configured patterns, old enough, never keep-listed or self', () => {
+  const cfg = mergeConfig({ serverPatterns: ['dev-server'], keepProcessPatterns: ['keep-me'], serverMaxAgeHours: 4 });
+  const procs = [
+    proc({ pid: 1000, cmd: 'node dev-server.js', start: now - 5 * H }), // stale
+    proc({ pid: 1001, cmd: 'node dev-server.js', start: now - 1 * H }), // young
+    proc({ pid: 1002, cmd: 'node dev-server.js keep-me', start: now - 9 * H }), // kept
+    proc({ pid: 1003, cmd: 'node other.js', start: now - 9 * H }), // not matched
+    proc({ pid: 1004, name: 'bash', cmd: 'bash dev-server', start: now - 9 * H }), // wrong process name
+    proc({ pid: 1005, cmd: 'node dev-server.js', start: now - 9 * H }), // is self
+  ];
+  const p = planProcesses(procs, cfg, now, 1005);
+  assert.deepEqual(p.serversOld.map((x) => x.pid), [1000]);
+  assert.equal(p.serversAll.length, 2);
+});
+
+test('servers: no patterns means nothing is matched', () => {
+  const p = planProcesses([proc({ cmd: 'node anything', start: now - 99 * H })], mergeConfig({}), now, 1);
+  assert.equal(p.serversAll.length, 0);
+});
+
+test('browsers: old, or parent gone after the grace period', () => {
+  const cfg = mergeConfig({ browserMaxAgeHours: 2 });
+  const pw = (o) => proc({ name: 'chrome.exe', cmd: 'x\\ms-playwright\\chromium', ...o });
+  const procs = [
+    proc({ pid: 50, name: 'parent', cmd: 'runner' }),
+    pw({ pid: 11, ppid: 50, start: now - 3 * H }), // too old
+    pw({ pid: 12, ppid: 50, start: now - 0.5 * H }), // fine
+    pw({ pid: 13, ppid: 999, start: now - 0.5 * H }), // parent gone
+    pw({ pid: 14, ppid: 999, start: now - 60e3 }), // parent gone but brand new
+    proc({ pid: 15, name: 'chrome.exe', cmd: 'chrome user browser', start: now - 99 * H }), // user's own, no pattern
+  ];
+  assert.deepEqual(planProcesses(procs, cfg, now, 9999).browsersBad.map((x) => x.pid), [11, 13]);
+});
+
+test('browsers: keep-list wins', () => {
+  const cfg = mergeConfig({ keepProcessPatterns: ['important'] });
+  const procs = [proc({ name: 'chrome', cmd: 'ms-playwright important', start: now - 99 * H })];
+  assert.equal(planProcesses(procs, cfg, now, 9999).browsersBad.length, 0);
+});
+
+test('shells: only configured names with a dead parent and enough age', () => {
+  const cfg = mergeConfig({ shellNames: ['bash.exe'], shellMaxAgeHours: 1 });
+  const procs = [
+    proc({ pid: 10, name: 'bash.exe', ppid: 999, start: now - 2 * H }),
+    proc({ pid: 11, name: 'bash.exe', ppid: 999, start: now - 0.2 * H }),
+    proc({ pid: 12, name: 'bash.exe', ppid: 10, start: now - 5 * H }),
+    proc({ pid: 13, name: 'zsh', ppid: 999, start: now - 5 * H }),
+  ];
+  assert.deepEqual(planProcesses(procs, cfg, now, 9999).shells.map((x) => x.pid), [10]);
+});
+
+test('own process and its parents are never selected', () => {
+  const cfg = mergeConfig({ serverPatterns: ['x'] });
+  const procs = [proc({ pid: 20, ppid: 21, cmd: 'node x', start: now - 99 * H }), proc({ pid: 21, ppid: 1, cmd: 'node x', start: now - 99 * H })];
+  assert.equal(planProcesses(procs, cfg, now, 20).serversOld.length, 0);
+});
+
+test('cpu hogs reported by days of CPU', () => {
+  const cfg = mergeConfig({ cpuWarnDays: 1 });
+  const procs = [proc({ pid: 1, name: 'WebKitWebProcess.exe', cpu: 3 * 86400 }), proc({ pid: 2, name: 'node', cpu: 100 })];
+  assert.deepEqual(planProcesses(procs, cfg, now, 9999).cpuHogs.map((x) => x.pid), [1]);
+});
+
+test('worktree decision: nothing unsafe is ever removed', () => {
+  const base = { kept: false, young: false, branch: 'f', merged: true, dirty: false };
+  assert.equal(decideWorktree(base), 'remove');
+  assert.equal(decideWorktree({ ...base, dirty: true }), 'keep-dirty');
+  assert.equal(decideWorktree({ ...base, merged: false }), 'keep-unmerged');
+  assert.equal(decideWorktree({ ...base, merged: false, dirty: true }), 'keep-unmerged');
+  assert.equal(decideWorktree({ ...base, branch: '' }), 'keep-detached');
+  assert.equal(decideWorktree({ ...base, young: true }), 'keep-young');
+  assert.equal(decideWorktree({ ...base, kept: true }), 'keep-config');
+});
+
+test('worktree list parsing', () => {
+  const t = 'worktree /a\nHEAD abc\nbranch refs/heads/main\n\nworktree /b\nHEAD def\ndetached\n';
+  assert.deepEqual(parseWorktreeList(t), [{ path: '/a', branch: 'main' }, { path: '/b', branch: '' }]);
+});
+
+test('age rule', () => {
+  assert.ok(isOldEnough(now - 4 * 86400e3, now, 3));
+  assert.ok(!isOldEnough(now - 2 * 86400e3, now, 3));
+  assert.ok(!isOldEnough(0, now, 0)); // 0 days = disabled
+});
+
+test('task signature: recurring only, skips One-time and short lines', () => {
+  const md = '---\nname: t\n---\n\nCheck the health feed and report anything unusual to the owner.\nmore';
+  assert.equal(taskSignature(md), 'Check the health feed and report anythin');
+  assert.equal(taskSignature('---\nname: t\n---\nOne-time: restart the server at midnight please ok'), null);
+  assert.equal(taskSignature('---\nname: t\n---\nshort'), null);
+  assert.equal(skillBody('no frontmatter\nline'), 'no frontmatter\nline');
+});
+
+test('signature matching, including JSON-escaped quotes', () => {
+  const sig = 'Say "hello" to the nightly sweep and re';
+  const head = JSON.stringify({ message: sig + 'port' });
+  assert.ok(matchesSignature(head, [sig]));
+  assert.ok(!matchesSignature('{"message":"something else entirely"}', [sig]));
+});
+
+test('self-archive detection', () => {
+  assert.ok(hasSelfArchive('last step: archive_session self', ['archive_session']));
+  assert.ok(!hasSelfArchive('nothing', ['archive_session']));
+});
+
+test('ps parsing and clock parsing', () => {
+  assert.equal(parseClock('1-02:03:04'), 86400 + 7384);
+  assert.equal(parseClock('05:10'), 310);
+  const [p] = parsePs('  42     1  02:00:00  00:01:00  2048 /usr/bin/node server.js --x\n', now);
+  assert.equal(p.pid, 42);
+  assert.equal(p.name, 'node');
+  assert.equal(p.start, now - 7200e3);
+  assert.equal(p.mem, 2048 * 1024);
+});
+
+test('without a config nothing is fixable', () => {
+  const dir = tmp();
+  try {
+    const cfg = mergeConfig({ worktreeRoots: [dir], allowFix: ['husks'] });
+    fs.mkdirSync(path.join(dir, 'empty'));
+    const f = runAudit({ cfg, fix: true, procs: [], hasConfig: false });
+    assert.ok(fs.existsSync(path.join(dir, 'empty')));
+    assert.ok(f.some((x) => x.level === 'WARN' && /not enabled/.test(x.msg)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('husk folders: audit reports, fix removes only empty ones inside the root', () => {
+  const dir = tmp();
+  try {
+    fs.mkdirSync(path.join(dir, 'empty', 'sub'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'scratch'));
+    fs.writeFileSync(path.join(dir, 'scratch', 'notes.txt'), 'keep');
+    fs.mkdirSync(path.join(dir, 'kept'));
+    const cfg = mergeConfig({ worktreeRoots: [dir], allowFix: ['husks'], keepPaths: [path.join(dir, 'kept')] });
+    assert.ok(emptyTree(path.join(dir, 'empty')));
+    const audit = runAudit({ cfg, fix: false, procs: [] });
+    assert.ok(audit.some((x) => x.level === 'ACTION' && /would be cleaned/.test(x.msg)));
+    assert.ok(fs.existsSync(path.join(dir, 'empty')));
+    runAudit({ cfg, fix: true, procs: [] });
+    assert.ok(!fs.existsSync(path.join(dir, 'empty')));
+    assert.ok(fs.existsSync(path.join(dir, 'scratch', 'notes.txt')));
+    assert.ok(fs.existsSync(path.join(dir, 'kept')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const hasGit = spawnSync('git', ['--version']).status === 0;
+test('real git sandbox: merged+clean worktree removed, dirty and unmerged kept', { skip: !hasGit }, () => {
+  const base = tmp();
+  const g = (cwd, ...a) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  try {
+    const repo = path.join(base, 'repo');
+    const roots = path.join(base, 'wts');
+    fs.mkdirSync(repo);
+    fs.mkdirSync(roots);
+    g(repo, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(repo, 'a.txt'), '1');
+    g(repo, 'add', '.');
+    g(repo, 'commit', '-qm', 'one');
+    g(repo, 'worktree', 'add', '-q', '-b', 'merged-clean', path.join(roots, 'merged-clean'));
+    g(repo, 'worktree', 'add', '-q', '-b', 'merged-dirty', path.join(roots, 'merged-dirty'));
+    g(repo, 'worktree', 'add', '-q', '-b', 'unmerged', path.join(roots, 'unmerged'));
+    fs.writeFileSync(path.join(roots, 'merged-dirty', 'wip.txt'), 'x');
+    fs.writeFileSync(path.join(roots, 'unmerged', 'b.txt'), '2');
+    g(path.join(roots, 'unmerged'), 'add', '.');
+    g(path.join(roots, 'unmerged'), 'commit', '-qm', 'two');
+    const cfg = mergeConfig({ worktreeRoots: [roots], allowFix: ['worktrees'], worktreeMinAgeHours: 0, defaultBranch: 'main' });
+    const audit = runAudit({ cfg, fix: false, procs: [] });
+    assert.ok(audit.some((x) => /1 merged\+clean worktrees would be cleaned/.test(x.msg)), JSON.stringify(audit));
+    assert.ok(audit.some((x) => /uncommitted changes \(kept\): merged-dirty/.test(x.msg)));
+    assert.ok(audit.some((x) => /unmerged work \(kept\): unmerged/.test(x.msg)));
+    assert.ok(fs.existsSync(path.join(roots, 'merged-clean')));
+    runAudit({ cfg, fix: true, procs: [] });
+    assert.ok(!fs.existsSync(path.join(roots, 'merged-clean')));
+    assert.ok(fs.existsSync(path.join(roots, 'merged-dirty', 'wip.txt')));
+    assert.ok(fs.existsSync(path.join(roots, 'unmerged', 'b.txt')));
+    assert.ok(!g(repo, 'branch', '--list', 'merged-clean').trim());
+    assert.ok(g(repo, 'branch', '--list', 'unmerged').trim());
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
