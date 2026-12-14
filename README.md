@@ -73,6 +73,8 @@ Then ask Claude "clean up my machine", or use a command:
 | `/roommate-gain` | Totals from past cleanups |
 | `/roommate-help` | Quick reference |
 
+Claude Code lists plugin commands under the plugin name (for example `/good-roommate:roommate`); the short names above are what they are called inside the plugin.
+
 Or run the script yourself:
 
 ```
@@ -88,6 +90,8 @@ node scripts/good-roommate.mjs --config path/to/file.json
 **Will it delete my work?** The default run changes nothing, and `--fix` is built to keep anything that is not safe in git: a worktree is kept if it has uncommitted, staged, untracked or unmerged work, ignored files that are not rebuildable (such as `.env` or a local database), files hidden with `assume-unchanged`, a protected branch (`main`, `develop`, `release/*`), or a process using it. Removal uses git's own non-force command. An independent review found and helped fix several gaps in this area, so read the safety model and the known limits before enabling `--fix`, and start with `browsers`, `husks` and `worktrees` only.
 
 **Does it help every model?** Not shown. In the benchmark it clearly changed the behaviour of Claude Sonnet 5.5 (9 of 15 runs left something behind without it, none with it), pointed the same way on Claude Haiku 5.5 (a small sample, with one wording problem found and fixed), and made no measurable difference to Claude Opus 5.5, which cleaned up on its own either way.
+
+**How much context does it use?** The session-start message adds about 235 tokens to every session. `GOOD_ROOMMATE_MODE=lite` shortens it and `GOOD_ROOMMATE_MODE=off` removes it.
 
 **Does it need a config file?** No. Without one it runs generic checks and fixes nothing. `/roommate-setup` drafts one for you.
 
