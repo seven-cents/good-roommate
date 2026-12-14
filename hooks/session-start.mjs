@@ -17,7 +17,7 @@ try {
 }
 const lite = [
   'Good Roommate (lite): stop what you start before finishing; never stop or delete what you did not start;',
-  'keep what the user asked to keep running; never lose unsaved work; when unsure, ask.',
+  'keep only what the user explicitly asked to keep running (a server started to test something is not that); never lose unsaved work; when unsure, ask.',
 ].join(' ');
 if (mode === 'lite' || !text) console.log(lite);
 else console.log(text.trim());

@@ -32,13 +32,14 @@ All from this repository's own checks. Nothing here is a claim about other machi
 | End-to-end checks with real processes and real git worktrees (`npm run strict`) | 38 pass |
 | Leftover memory freed by `--fix` in the sandbox (5 stand-in leftovers, 80 MB each) | about 500 MB |
 | Protected worktrees removed (dirty, staged-only, untracked, unmerged, detached, locked, squash-merged, keep-listed, outside the root) | 0 of 9 |
-| Benchmark: 3 cleanup tasks, with and without the skill, Claude Sonnet 5.5, 3 runs each (graded by script) | Left something behind in 6 of 9 runs without the skill, 0 of 9 with it |
-| Same tasks on Claude Opus 5.5 (1 run each) | Clean with and without the skill: no measured difference |
-| Protection task: user asked to keep a server up, a worktree held unsaved work | Kept by both sides in every run (4 of 4 each) |
+| Benchmark: 3 cleanup tasks, with and without the skill, Claude Sonnet 5.5, 5 runs each (graded by script) | Left something behind in 9 of 15 runs without the skill, 0 of 15 with it |
+| Same tasks on Claude Haiku 5.5 (3 runs each) | Clean in 2 of 9 without the skill, 6 of 9 with it (small sample); after rewording one rule, 8 of 8 on the two tasks that had failed |
+| Same tasks on Claude Opus 5.5 (3 runs each) | Clean with and without the skill: no measured difference |
+| Protection task: user asked to keep a server up, a worktree held unsaved work | Kept by both sides in every run on all three models |
 
-<p align="center"><img src="assets/benchmark.png" alt="Runs that left something behind, with and without the skill: 2, 1 and 3 of 3 without; 0, 0 and 0 of 3 with" width="900"></p>
+<p align="center"><img src="assets/benchmark.png" alt="Sonnet runs that left something behind, with and without the skill: 3, 2 and 4 of 5 without; 0, 0 and 0 of 5 with" width="900"></p>
 
-The benchmark is small (nine runs per side, one model family) and the skill's effect is shown on Sonnet, not on Opus, which cleaned up on its own. Method, raw results and what they do not show are in [`benchmarks/`](benchmarks/).
+The benchmark is small (fifteen Sonnet runs per side, nine on Haiku and on Opus). The skill's effect is clear on Sonnet, points the same way on Haiku, and is not visible on Opus, which cleaned up on its own. Method, raw results and what they do not show are in [`benchmarks/`](benchmarks/).
 
 ## Before and after
 
@@ -86,7 +87,7 @@ node scripts/good-roommate.mjs --config path/to/file.json
 
 **Will it delete my work?** The default run changes nothing, and `--fix` is built to keep anything that is not safe in git: a worktree is kept if it has uncommitted, staged, untracked or unmerged work, ignored files that are not rebuildable (such as `.env` or a local database), files hidden with `assume-unchanged`, a protected branch (`main`, `develop`, `release/*`), or a process using it. Removal uses git's own non-force command. An independent review found and helped fix several gaps in this area, so read the safety model and the known limits before enabling `--fix`, and start with `browsers`, `husks` and `worktrees` only.
 
-**Does it help every model?** Not shown. In the benchmark it changed the behaviour of Claude Sonnet 5.5 (6 of 9 runs left something behind without it, none with it) and made no measurable difference to Claude Opus 5.5 (one run per task, clean both ways).
+**Does it help every model?** Not shown. In the benchmark it clearly changed the behaviour of Claude Sonnet 5.5 (9 of 15 runs left something behind without it, none with it), pointed the same way on Claude Haiku 5.5 (a small sample, with one wording problem found and fixed), and made no measurable difference to Claude Opus 5.5, which cleaned up on its own either way.
 
 **Does it need a config file?** No. Without one it runs generic checks and fixes nothing. `/roommate-setup` drafts one for you.
 

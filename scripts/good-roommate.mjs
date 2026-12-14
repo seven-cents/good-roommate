@@ -958,7 +958,7 @@ export function main(argv = process.argv.slice(2)) {
   const hasConfig = !!user && typeof user === 'object' && !Array.isArray(user);
   let fix = argv.includes('--fix');
   if (user !== null && !hasConfig) pre.push({ level: 'WARN', check: 'config', msg: `config ${cfgFile} is not a JSON object; running generic checks only` });
-  if (!cfgFile) pre.push({ level: 'WARN', check: 'config', msg: 'no config found: generic checks only, nothing will be fixed (see examples/)' });
+  if (!cfgFile) pre.push({ level: 'WARN', check: 'config', msg: 'no config found: generic checks only, nothing will be fixed (to enable cleanups, copy examples/good-roommate.config.json from https://github.com/seven-cents/good-roommate to ~/.claude/, or ask the agent to run /roommate-setup)' });
   const problems = hasConfig ? configProblems(user) : [];
   for (const m of problems) pre.push({ level: 'WARN', check: 'config', msg: `config problem: ${m}` });
   if (fix && problems.length) {
