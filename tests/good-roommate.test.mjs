@@ -257,3 +257,17 @@ test('live processes: audit stops nothing; --fix stops only the matched server, 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('example hook and CLAUDE.md snippet are valid and the hook command runs', () => {
+  const root = new URL('../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const hook = JSON.parse(fs.readFileSync(path.join(root, 'examples', 'claude-hook.json'), 'utf8'));
+  const cmd = hook.hooks.SessionEnd[0].hooks[0].command;
+  assert.match(cmd, /good-roommate\.mjs/);
+  const script = path.join(root, 'scripts', 'good-roommate.mjs');
+  const run = spawnSync(process.execPath, [script], { encoding: 'utf8', timeout: 60000 });
+  assert.equal(run.status, 0, run.stderr);
+  const snippet = fs.readFileSync(path.join(root, 'examples', 'CLAUDE.md.snippet'), 'utf8');
+  assert.match(snippet, /good-roommate habit/);
+  const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
+  for (const s of ['process ID, or its port', 'First run (no config yet)', 'SessionEnd', 'CLAUDE.md.snippet']) assert.ok(skill.includes(s), s);
+});

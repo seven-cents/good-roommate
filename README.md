@@ -64,6 +64,12 @@ node scripts/good-roommate.mjs --fix      # only the cleanups your config allows
 node scripts/good-roommate.mjs --config path/to/file.json
 ```
 
+## Make the habit stick
+
+A skill only loads when the agent decides it applies. To make the habit part of every session, paste [`examples/CLAUDE.md.snippet`](examples/CLAUDE.md.snippet) into your `CLAUDE.md`.
+
+To run the audit automatically when a session closes, merge [`examples/claude-hook.json`](examples/claude-hook.json) into your Claude Code settings (set the path to this folder). The hook only audits; it never cleans. Whether Claude Code shows a `SessionEnd` hook's output depends on its version and verbose setting, so treat the hook as a convenience, not a guarantee.
+
 ## Config
 
 Looked up in this order: `--config`, `./good-roommate.config.json`, `./.claude/good-roommate.config.json`, then the same names in your home folder (`~/.good-roommate.config.json`, `~/.claude/good-roommate.config.json`, `~/.config/good-roommate/config.json`). Start from `examples/good-roommate.config.json`; every setting is explained in `examples/good-roommate.config.commented.jsonc`.

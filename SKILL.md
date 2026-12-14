@@ -9,16 +9,19 @@ A good roommate leaves a shared space the way they found it. This skill makes th
 
 ## The habit (follow this while working, no script needed)
 
-1. **Keep a list of what you start.** Every dev server, test browser, background process, worktree or scheduled task you launch goes on a running list in your own notes for this task.
-2. **Stop what you started before you finish.** Before saying a task is done, stop everything on the list, and remove worktrees and temp folders you created once they hold nothing worth keeping. Never stop or delete anything that is not on the list.
+1. **Keep a list of what you start.** Every dev server, test browser, background process, worktree or scheduled task you launch goes on a running list in your own notes for this task. Write down how to find it again the moment it starts: its process ID, or its port, or its folder. A process cannot always be found later by its command line. For anything that must survive a crash, also write the list to a small file in the task's temp folder. If a port was recorded, confirm which process owns it (for example `Get-NetTCPConnection -LocalPort <port>` on Windows, `lsof -i :<port>` elsewhere) before stopping that process.
+2. **Stop what you started before you finish.** Before saying a task is done, stop everything on the list, and remove worktrees, the branches made for them, and temp folders you created once they hold nothing worth keeping (rule 4 is the test: clean status and no unmerged commits). Never stop or delete anything that is not on the list.
 3. **What the user asks for wins.** If the user asked for something to stay running (a dev server to look at, a watcher, a long job), leave it running, and say what it is, its address, and how to stop it. The user's request outranks the cleanup default.
 4. **Never lose work.** A worktree or branch with uncommitted changes or unmerged commits is left in place and reported, not removed.
 5. **Never touch what is not yours.** Processes, folders and worktrees you did not start are someone else's: leave them, even if they look idle. Report them instead.
 6. **Share the machine.** Prefer one server over many, reuse an open test browser, work in a temp folder you remove afterwards, and avoid long CPU-heavy loops while other work is running.
-7. **When unsure, ask.** If it is unclear whether something should stay up, ask before leaving it running or before stopping it.
-8. **Say what you cleaned up** in one line at the end of the task.
+7. **Start things so they can be found.** Give a server a fixed port and tell the user which one. Name temp folders and worktrees with a clear prefix (for example `gr-`) so a later audit can tell them apart from the user's own.
+8. **When unsure, ask.** If it is unclear whether something should stay up, ask before leaving it running or before stopping it.
+9. **Say what you cleaned up** in one line at the end of the task.
 
 The audit below is the backup for when the habit was not followed (a crash, an earlier session, another tool).
+
+To make the habit apply in every session, not only when this skill loads, the user can paste `examples/CLAUDE.md.snippet` into their `CLAUDE.md`. Offer this once, never edit their `CLAUDE.md` without a yes.
 
 ## Steps (audit and clean up)
 
@@ -36,6 +39,20 @@ The audit below is the backup for when the habit was not followed (a crash, an e
    ```
    Then report what was done and any `WARN` lines it printed.
 4. Never delete or stop anything by hand that the tool did not list. Caches, other worktrees and unknown processes are reported, never touched.
+
+## First run (no config yet)
+
+If the audit prints `no config found`, it can look but fix nothing. Offer to set it up:
+
+1. From what the audit and the user's folders show, draft a config: the folder that holds their git worktrees as `worktreeRoots`, the command-line fragments of the dev servers they actually run as `serverPatterns` (for example `vite`, `next dev`), and anything that must never be stopped as `keepProcessPatterns` or `keepPaths`.
+2. Show the draft in plain words. Start `allowFix` with the safest kinds only (`browsers`, `husks`, `worktrees`); add `servers`, `shells` and `transcripts` only if the user asks.
+3. Save it as `~/.claude/good-roommate.config.json` only after a yes, then run the audit again.
+
+Never invent a pattern for a process the user did not mention or the audit did not show.
+
+## Optional: audit at the end of every session
+
+A Claude Code `SessionEnd` hook can run the audit (audit only, it changes nothing) when a session closes. See `examples/claude-hook.json`; change the path to this skill's folder. Offer it, never add it to the user's settings without a yes.
 
 ## Config
 
