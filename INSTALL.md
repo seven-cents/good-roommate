@@ -7,14 +7,14 @@ Pick the line for the agent in use. Install only from this repository.
 Send these as two separate prompts:
 
 ```
-/plugin marketplace add seven-cents/good-roommate
+/plugin marketplace add seven-cents/GoodRoommate
 /plugin install good-roommate@good-roommate
 ```
 
 Or install as a plain skill:
 
 ```
-npx skills add seven-cents/good-roommate
+npx skills add seven-cents/GoodRoommate
 ```
 
 Then ask Claude "clean up my machine", or type `/roommate`.

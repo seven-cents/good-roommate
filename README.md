@@ -55,11 +55,11 @@ The full text of the habit is one short file: [`SKILL.md`](SKILL.md) (and [`AGEN
 Send these as two separate prompts in Claude Code:
 
 ```
-/plugin marketplace add seven-cents/good-roommate
+/plugin marketplace add seven-cents/GoodRoommate
 /plugin install good-roommate@good-roommate
 ```
 
-Or as a plain skill: `npx skills add seven-cents/good-roommate`. For Cursor, Cline, Windsurf, Copilot and other agents, copy the rules file (habit only): see [`INSTALL.md`](INSTALL.md). Install only from this repository.
+Or as a plain skill: `npx skills add seven-cents/GoodRoommate`. For Cursor, Cline, Windsurf, Copilot and other agents, copy the rules file (habit only): see [`INSTALL.md`](INSTALL.md). Install only from this repository.
 
 Then ask Claude "clean up my machine", or use a command:
 
