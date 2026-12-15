@@ -45,6 +45,7 @@ export function defaults() {
     memTightGB: 3.5,
     memLowGB: 2,
     cacheDirs: [],
+    autoClean: true,
   };
 }
 
@@ -81,6 +82,7 @@ export function mergeConfig(user, baseDir = null) {
   if (cfg.scheduledTasksDir !== null && typeof cfg.scheduledTasksDir !== 'string') cfg.scheduledTasksDir = null;
   if (cfg.defaultBranch !== null && typeof cfg.defaultBranch !== 'string') cfg.defaultBranch = null;
   cfg.gitFetch = cfg.gitFetch === true;
+  cfg.autoClean = cfg.autoClean !== false;
   cfg.cacheDirs = Array.isArray(cfg.cacheDirs) ? cfg.cacheDirs.filter((c) => c && typeof c === 'object' && typeof c.path === 'string') : [];
   cfg.baseDir = baseDir;
   return cfg;

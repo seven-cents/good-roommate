@@ -28,8 +28,8 @@ All from this repository's own checks. Nothing here is a claim about other machi
 | What | Result |
 |---|---|
 | Found by one audit of a real machine in daily use | 3 hidden test browsers (21 days of computer work each), 463 old sessions, 3.3 GB of old downloads and history |
-| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 57 pass |
-| End-to-end checks with real processes and real git worktrees (`npm run strict`) | 41 pass |
+| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 68 pass |
+| End-to-end checks with real processes and real git worktrees (`npm run strict`) | 48 pass |
 | Leftover memory freed by `--fix` in the sandbox (5 stand-in leftovers, 80 MB each) | about 500 MB |
 | Protected worktrees removed (dirty, staged-only, untracked, unmerged, detached, locked, squash-merged, keep-listed, outside the root) | 0 of 9 |
 | Benchmark: 3 cleanup tasks, with and without the skill, Claude Sonnet 5.5, 5 runs each (graded by script) | Left something behind in 9 of 15 runs without the skill, 0 of 15 with it |
@@ -150,7 +150,7 @@ node scripts/good-roommate.mjs --config path/to/file.json
 - **Default server patterns.** With no `serverPatterns` setting, a built-in list of common dev servers (Vite, Next dev, webpack dev server, `http.server`, nodemon, uvicorn and similar) applies. An explicit `"serverPatterns": []` switches server checks off. Servers are still only stopped when the config allows it.
 - **WSL and containers.** The scan sees processes of the operating system it runs on. Leftovers inside WSL, Docker or a virtual machine are not visible to a Windows or macOS scan; run the audit inside that environment.
 - **macOS and Linux details are unverified**: a parent process ID of 1 is treated as "parent gone", which on macOS also describes normal background services; process names come from the first word of the command line, so some browsers (Chrome for Testing) are named differently than expected.
-- **Platforms**: the unit tests and the 41 end-to-end checks (real processes, real git worktrees, real `--fix` in a sandbox) pass in CI on Windows, macOS and Linux (Node 18 and 22). Daily use has been on Windows only. On macOS and Linux, real-world differences (see the next point) are not covered by those checks.
+- **Platforms**: the unit tests and the 48 end-to-end checks (real processes, real git worktrees, real `--fix` in a sandbox) pass in CI on Windows, macOS and Linux (Node 18 and 22). Daily use has been on Windows only. On macOS and Linux, real-world differences (see the next point) are not covered by those checks.
 - **Review.** An independent adversarial review of the script (16 findings, two of them able to delete files the README had called safe) led to the fixes described in the safety model and to `tests/review-regressions.test.mjs`. The review was one pass by one model; it is not a security audit.
 - **The habit is guidance, not enforcement.** In small trials agents followed it, but nothing forces an agent to.
 
@@ -161,6 +161,8 @@ node scripts/good-roommate.mjs --config path/to/file.json
 **Crash safety net.** The habit only works while a session is alive: if one crashes or is force-closed, its cleanup never runs. So the same hook also runs a quick, read-only scan (`--quick`, under a second) at every session start. If it finds stray processes (stale dev servers, test browsers or shells whose parent is gone, orphaned helpers), it tells the agent, which tells you in one sentence and asks before stopping anything. It changes nothing, mentions the same set of leftovers at most once per 12 hours, never delays a start by more than 8 seconds, and stays silent on any error. Worktrees, caches and transcripts are not part of the quick scan; run `/roommate` for the full audit. Turn the scan off with `GOOD_ROOMMATE_SCAN=off`.
 
 Two details keep it from crying wolf. A stale server is reported at session start only when its parent is gone: one with a live parent may belong to another open session, or may simply have kept running while the computer slept. And a parent counts as gone when its process ID was reused by a newer, unrelated program (a real parent always starts before its child).
+
+**Automatic cleanup of what a session started.** The plugin also records, at the end of every turn, the processes that descend from the session's own Claude process (servers, test browsers, watchers). When the session closes normally, a `SessionEnd` hook stops them. When a session dies without cleaning up (a crash, a force-close), the next session start finds its record, sees that its Claude process is gone, and stops what it left behind. Only processes recorded as that session's own are ever stopped automatically, and only if they are still the same process (same pid, command line and start time). A session that is still running is never touched, and `/clear` and resume do not count as closing. Anything the user asked to leave running is marked with `node scripts/automation.mjs keep <pid>` (the habit tells the agent to do this) or matched by `keepProcessPatterns`, and is skipped. Stale servers and browsers that only match a name or pattern are never stopped automatically; they are reported. Turn all automatic stopping off with `GOOD_ROOMMATE_AUTO=off` or `"autoClean": false` in the config. Records live in `~/.good-roommate/sessions/`. A server started with `nohup` or `&` leaves its starting shell and is no longer below the session, so it is covered only by the report-only scan.
 
 **Ledger.** Every `--fix` that removes something writes one line to `~/.good-roommate/ledger.jsonl` (what kind, how many, how much memory). `node scripts/good-roommate.mjs --gain` (or `/roommate-gain`) adds it up. The totals are what the cleanups reported, not a speed-up measurement. Set `"ledger": false` in the config to switch it off.
 
@@ -218,8 +220,8 @@ WARN Playwright keeps old browser versions: chromium, webkit
 ## Tests
 
 ```
-node --test        # 57 unit, sandbox and review-regression tests
-npm run strict     # 41 end-to-end checks: real processes, real git worktrees, a fake home folder
+node --test        # 68 unit, sandbox and review-regression tests
+npm run strict     # 48 end-to-end checks: real processes, real git worktrees, a fake home folder
 ```
 
 The tests use temp folders, fake process lists and throwaway git repos. They never touch the real machine. `npm run strict` covers dirty, staged, untracked, unmerged, detached, locked, squash-merged and out-of-root worktrees, keep-lists, look-alike processes, old human versus automated transcripts, hostile configs and idempotence.

@@ -129,6 +129,46 @@ try {
   check('SESSION START: the scan stopped nothing', snap() === sScan);
   check('SESSION START: a second start with the same leftovers stays quiet (no nagging)', scanNotice({ script: CLI, extraArgs: ['--config', cfgFile], stampFile: path.join(R, 'notice-stamp.json'), timeoutMs: 60000 }) === '');
 
+  // ---------- a crashed session: its own processes are stopped by the next session; a live session's, kept ones and bystanders are not
+  const gm = await import(pathToFileURL(CLI).href);
+  const auto = await import(pathToFileURL(path.join(path.dirname(CLI), 'automation.mjs')).href);
+  const sdir = path.join(R, 'sessions');
+  const OWN = `grown${id}`;
+  const rootCode = `const {spawn}=require('child_process');const fs=require('fs');const kids=process.argv.slice(3).map((m)=>spawn(process.execPath,['-e',process.argv[2],m],{detached:true,stdio:'ignore',windowsHide:true}).pid);fs.writeFileSync(process.env.KIDS_FILE,kids.join(','));setInterval(()=>{},1000)`;
+  const startRoot = (name, markers) => {
+    const kidsFile = path.join(R, `kids-${name}.txt`);
+    const c = spawn(process.execPath, ['-e', rootCode, `${OWN}-${name}-root`, hog, ...markers], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, KIDS_FILE: kidsFile } });
+    c.unref(); pids.push(c.pid);
+    sleep(2500);
+    const kids = fs.readFileSync(kidsFile, 'utf8').split(',').map(Number);
+    pids.push(...kids);
+    return { root: c.pid, kids };
+  };
+  const crashed = startRoot('crashed', [`${OWN}-own`, `${OWN}-kept`]);
+  const livesess = startRoot('live', [`${OWN}-live-child`]);
+  const bystander = run(process.execPath, `${OWN}-bystander`);
+  sleep(1000);
+  const before = gm.listProcesses();
+  const rootOf = (pid) => before.find((p) => p.pid === pid);
+  auto.registerSession({ dir: sdir, sessionId: 'e2e-crashed', root: rootOf(crashed.root) });
+  auto.registerSession({ dir: sdir, sessionId: 'e2e-live', root: rootOf(livesess.root) });
+  auto.trackSession({ dir: sdir, sessionId: 'e2e-crashed', root: rootOf(crashed.root), procs: before });
+  auto.trackSession({ dir: sdir, sessionId: 'e2e-live', root: rootOf(livesess.root), procs: before });
+  check("SESSION RECORD: a session's own processes are recorded through the process tree", JSON.parse(fs.readFileSync(path.join(sdir, 'e2e-crashed.json'), 'utf8')).procs.length === 2);
+  auto.markKeep({ dir: sdir, root: rootOf(crashed.root), pids: [crashed.kids[1]], procs: before });
+  process.kill(crashed.root); // the crash: the session's Claude process dies without running any cleanup
+  sleep(1500);
+  const sw = auto.sweepDead({ dir: sdir, procs: gm.listProcesses(), cfg: gm.mergeConfig({}), selfPid: process.pid });
+  sleep(2500);
+  check("CRASH SWEEP: the dead session's own process was stopped", !alive(crashed.kids[0]) && sw.stopped === 1);
+  check('CRASH SWEEP: the process marked keep survives', alive(crashed.kids[1]));
+  check("CRASH SWEEP: a live session's process and its record survive", alive(livesess.kids[0]) && alive(livesess.root) && fs.existsSync(path.join(sdir, 'e2e-live.json')));
+  check('CRASH SWEEP: an unrelated process survives', alive(bystander));
+  check("CRASH SWEEP: the dead session's record is removed", !fs.existsSync(path.join(sdir, 'e2e-crashed.json')));
+  const endRes = auto.endSession({ dir: sdir, sessionId: 'e2e-live', procs: gm.listProcesses(), cfg: gm.mergeConfig({}), selfPid: process.pid });
+  sleep(2500);
+  check('SESSION END: a normal close stops what the session started and nothing else', endRes.stopped >= 1 && !alive(livesess.kids[0]) && alive(bystander));
+
   // ---------- FIX
   const fx = cli('--fix', '--json');
   sleep(2500);
