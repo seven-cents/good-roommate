@@ -27,7 +27,7 @@ test('quick scan: looks only at processes (no memory, disk, worktree or cache ch
 test('quick scan: a browser whose parent is still running is not called a leftover', () => {
   const cfg = mergeConfig({ browserMaxAgeHours: 2 });
   const pw = (o) => proc({ name: 'chrome.exe', cmd: 'x\\ms-playwright\\chromium', ...o });
-  const procs = [proc({ pid: 60, ppid: 1, name: 'claude.exe', cmd: 'claude' }), pw({ pid: 61, ppid: 60, start: now - 5 * H })];
+  const procs = [proc({ pid: 60, ppid: 1, name: 'claude.exe', cmd: 'claude', start: now - 6 * H }), pw({ pid: 61, ppid: 60, start: now - 5 * H })];
   assert.equal(noticeFor(runAudit({ cfg, fix: false, now, procs, hasConfig: true, quick: true })), '');
 });
 
@@ -92,4 +92,43 @@ test('quick scan from the command line prints findings in under a few seconds an
   assert.equal(j.mode, 'audit');
   assert.ok(!j.findings.some((x) => ['memory', 'disk', 'caches', 'worktrees', 'transcripts'].includes(x.check)));
   assert.ok(Date.now() - t < 15000);
+});
+
+// ---- edge cases of the session-start scan
+
+test('edge: a config without serverPatterns gets common dev-server patterns; an explicit empty list switches them off', () => {
+  const win = (s) => s.split('/').join(String.fromCharCode(92)); // Windows spelling of a path
+  const cmdOf = (cmd) => [proc({ pid: 500, ppid: 9999, cmd, start: now - 9 * H })];
+  const stale = (cfg, cmd) => runAudit({ cfg, fix: false, now, procs: cmdOf(cmd), hasConfig: true, quick: true }).some((x) => x.check === 'servers' && x.level !== 'OK');
+  const def = mergeConfig({});
+  assert.ok(def.serverPatterns.length > 5);
+  assert.ok(stale(def, win('node C:/work/app/node_modules/vite/bin/vite.js --port 5173')));
+  assert.ok(stale(def, win('node C:/work/app/node_modules/next/dist/bin/next dev')));
+  assert.ok(stale(def, win('node C:/work/app/node_modules/http-server/bin/http-server -p 8080')));
+  assert.ok(!stale(def, win('node C:/Users/me/vitesse-notes/build.js'))); // a folder name that merely contains "vite"
+  assert.ok(!stale(def, win('node C:/work/app/node_modules/next/dist/bin/next build'))); // a build is not a dev server
+  assert.ok(!stale(def, 'node unrelated.js'));
+  assert.equal(mergeConfig({ serverPatterns: [] }).serverPatterns.length, 0);
+  assert.deepEqual(mergeConfig({ serverPatterns: ['mine'] }).serverPatterns, ['mine']);
+  assert.ok(mergeConfig({ serverPatterns: 'oops' }).serverPatterns.length > 5); // wrong type: the config check flags it, defaults apply
+});
+
+test('edge: session start reports only orphaned stale servers (another open session may own a server with a live parent)', () => {
+  const cfg = mergeConfig({ serverPatterns: ['my-dev-app'], serverMaxAgeHours: 4 });
+  const live = [proc({ pid: 70, ppid: 1000, name: 'claude.exe', cmd: 'claude', start: now - 30 * H }), proc({ pid: 71, ppid: 70, cmd: 'node my-dev-app/server.js', start: now - 9 * H })];
+  const quickLive = runAudit({ cfg, fix: false, now, procs: live, hasConfig: true, quick: true });
+  assert.equal(noticeFor(quickLive), ''); // parent session is running: not a leftover
+  assert.ok(runAudit({ cfg, fix: false, now, procs: live, hasConfig: true }).some((x) => x.check === 'servers' && x.level !== 'OK')); // the full audit still lists it
+  const orphan = [proc({ pid: 71, ppid: 70, cmd: 'node my-dev-app/server.js', start: now - 9 * H })]; // parent 70 is gone
+  assert.match(noticeFor(runAudit({ cfg, fix: false, now, procs: orphan, hasConfig: true, quick: true })), /stale dev\/test servers whose parent is gone/);
+});
+
+test('edge: a parent pid reused by a newer, unrelated process does not hide an orphan', () => {
+  const cfg = mergeConfig({});
+  const child = proc({ pid: 61, ppid: 60, name: 'chrome.exe', cmd: 'x\ms-playwright\chromium', start: now - 5 * H });
+  const realParent = proc({ pid: 60, ppid: 1, name: 'claude.exe', cmd: 'claude', start: now - 6 * H });
+  const reused = proc({ pid: 60, ppid: 1, name: 'notepad.exe', cmd: 'notepad', start: now - 1 * H }); // same pid, started after the child
+  const bad = (parent) => runAudit({ cfg, fix: false, now, procs: [parent, child], hasConfig: true, quick: true }).some((x) => x.check === 'browsers' && x.leftover);
+  assert.equal(bad(realParent), false);
+  assert.equal(bad(reused), true);
 });

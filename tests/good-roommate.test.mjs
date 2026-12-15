@@ -148,7 +148,7 @@ test('browsers: only parent-gone ones are leftovers; old ones with a live parent
   const cfg = mergeConfig({ browserMaxAgeHours: 2 });
   const pw = (o) => proc({ name: 'chrome.exe', cmd: 'x\\ms-playwright\\chromium', ...o });
   const procs = [
-    proc({ pid: 50, name: 'parent', cmd: 'runner' }),
+    proc({ pid: 50, name: 'parent', cmd: 'runner', start: now - 10 * H }),
     pw({ pid: 11, ppid: 50, start: now - 3 * H }), // too old
     pw({ pid: 12, ppid: 50, start: now - 0.5 * H }), // fine
     pw({ pid: 13, ppid: 999, start: now - 0.5 * H }), // parent gone
@@ -169,7 +169,7 @@ test('browsers: keep-list wins', () => {
 test('shells: only configured names with a dead parent and enough age', () => {
   const cfg = mergeConfig({ shellNames: ['bash.exe'], shellMaxAgeHours: 1 });
   const procs = [
-    proc({ pid: 10, name: 'bash.exe', ppid: 999, start: now - 2 * H }),
+    proc({ pid: 10, name: 'bash.exe', ppid: 999, start: now - 6 * H }),
     proc({ pid: 11, name: 'bash.exe', ppid: 999, start: now - 0.2 * H }),
     proc({ pid: 12, name: 'bash.exe', ppid: 10, start: now - 5 * H }),
     proc({ pid: 13, name: 'zsh', ppid: 999, start: now - 5 * H }),

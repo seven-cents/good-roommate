@@ -52,11 +52,28 @@ const LIST_KEYS = ['worktreeRoots', 'serverPatterns', 'serverProcessNames', 'kee
 const NUMBER_KEYS = ['serverMaxAgeHours', 'browserMaxAgeHours', 'orphanGraceMinutes', 'shellMaxAgeHours', 'transcriptDays', 'worktreeMinAgeHours', 'cpuWarnDays', 'diskWarnGB', 'memTightGB', 'memLowGB'];
 const PATTERN_KEYS = ['serverPatterns', 'keepProcessPatterns', 'browserPatterns', 'helperPatterns'];
 
+/** Common dev servers, used only when the config has no `serverPatterns` setting at all (an explicit empty list switches server checks off). */
+export const DEFAULT_SERVER_PATTERNS = [
+  're:/node_modules/vite/bin/',
+  're:next/dist/bin/next.*\\bdev\\b',
+  'webpack-dev-server',
+  're:webpack(\\.js)?\\s+serve',
+  're:react-scripts/scripts/start',
+  'live-server',
+  'http-server',
+  'http.server',
+  'nodemon',
+  'uvicorn',
+  're:manage\\.py\\s+runserver',
+  're:flask.*\\brun\\b',
+];
+
 export function mergeConfig(user, baseDir = null) {
   const cfg = { ...defaults(), ...(user && typeof user === 'object' && !Array.isArray(user) ? user : {}) };
   for (const k of LIST_KEYS) {
     cfg[k] = Array.isArray(cfg[k]) ? cfg[k].filter((x) => typeof x === 'string') : defaults()[k];
   }
+  if (!(user && typeof user === 'object' && Array.isArray(user.serverPatterns))) cfg.serverPatterns = DEFAULT_SERVER_PATTERNS.slice();
   for (const k of NUMBER_KEYS) {
     if (typeof cfg[k] !== 'number' || !Number.isFinite(cfg[k]) || cfg[k] < 0) cfg[k] = defaults()[k];
   }
@@ -168,7 +185,14 @@ export function protectedPids(procs, selfPid) {
 }
 
 export function planProcesses(procs, cfg, now, selfPid = process.pid) {
-  const alive = new Set(procs.map((p) => p.pid));
+  const byPid = new Map(procs.map((p) => [p.pid, p]));
+  /** The parent is gone, or its pid was reused by a newer, unrelated process (a real parent always started before its child). */
+  const parentGone = (p) => {
+    if (p.ppid === 1) return true;
+    const parent = byPid.get(p.ppid);
+    if (!parent) return true;
+    return p.start > 0 && parent.start > 0 && parent.start > p.start + 5000;
+  };
   const safe = protectedPids(procs, selfPid);
   const kept = (p) => matchesAny(p.cmd, cfg.keepProcessPatterns) || matchesAny(p.name, cfg.keepProcessPatterns);
   const ok = (p) => !safe.has(p.pid) && p.pid > 4 && !kept(p);
@@ -178,10 +202,11 @@ export function planProcesses(procs, cfg, now, selfPid = process.pid) {
     (p) => ok(p) && cfg.serverPatterns.length && serverNames.includes(baseName(p.name)) && matchesAny(p.cmd, cfg.serverPatterns),
   );
   const serversOld = serversAll.filter((p) => ageMs(p.start, now) > cfg.serverMaxAgeHours * HOUR);
+  // Old AND parentless: the session or shell that started it is gone (crashed, closed). An old server with a live parent may be in use by another open session, or have been running through a sleep.
+  const serversOrphaned = serversOld.filter(parentGone);
 
   const browserName = /chrom|firefox|webkit|msedge|playwright|pw_run|headless|browser/i;
   const browsersAll = procs.filter((p) => ok(p) && browserName.test(p.name) && matchesAny(p.cmd, cfg.browserPatterns));
-  const parentGone = (p) => !alive.has(p.ppid) || p.ppid === 1;
   // Only a browser whose parent is gone is a leftover. An old browser whose parent is still running may be in use (a long automation, an agent session): report only.
   const browsersBad = browsersAll.filter((p) => parentGone(p) && ageMs(p.start, now) > cfg.orphanGraceMinutes * 60e3);
   const browsersOld = browsersAll.filter((p) => !parentGone(p) && ageMs(p.start, now) > cfg.browserMaxAgeHours * HOUR);
@@ -191,7 +216,7 @@ export function planProcesses(procs, cfg, now, selfPid = process.pid) {
     (p) =>
       ok(p) &&
       shellNames.includes(String(p.name).toLowerCase()) &&
-      (!alive.has(p.ppid) || p.ppid === 1) &&
+      parentGone(p) &&
       ageMs(p.start, now) > cfg.shellMaxAgeHours * HOUR,
   );
 
@@ -206,10 +231,10 @@ export function planProcesses(procs, cfg, now, selfPid = process.pid) {
       ok(p) &&
       helperNames.includes(baseName(p.name)) &&
       matchesAny(p.cmd, cfg.helperPatterns) &&
-      (!alive.has(p.ppid) || p.ppid === 1) &&
+      parentGone(p) &&
       ageMs(p.start, now) > cfg.orphanGraceMinutes * 60e3,
   );
-  return { serversAll, serversOld, browsersAll, browsersBad, browsersOld, shells, cpuHogs, helpers };
+  return { serversAll, serversOld, serversOrphaned, browsersAll, browsersBad, browsersOld, shells, cpuHogs, helpers };
 }
 
 /** Parse `git worktree list --porcelain`. */
@@ -691,7 +716,9 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
     if (!cfg.serverPatterns.length) say('OK', 'servers', 'no server patterns configured, dev/test servers not checked');
     else {
       say('OK', 'servers', `dev/test servers running: ${plan.serversAll.length} (${plan.serversOld.length} older than ${cfg.serverMaxAgeHours} h)`);
-      stop(plan.serversOld, 'servers', 'servers', `stale dev/test servers (${mb(plan.serversOld.reduce((a, p) => a + (p.mem || 0), 0))} MB)`);
+      // The quick scan (session start) reports only servers whose parent is gone: one with a live parent may belong to another open session.
+      if (quick) stop(plan.serversOrphaned, 'servers', 'servers', `stale dev/test servers whose parent is gone (${mb(plan.serversOrphaned.reduce((a, p) => a + (p.mem || 0), 0))} MB)`);
+      else stop(plan.serversOld, 'servers', 'servers', `stale dev/test servers (${mb(plan.serversOld.reduce((a, p) => a + (p.mem || 0), 0))} MB)`);
     }
     if (plan.browsersBad.length) stop(plan.browsersBad, 'browsers', 'browsers', `leftover test-browser processes (holding ${sumMb(plan.browsersBad)} MB of memory)`);
     else say('OK', 'browsers', 'no leftover test-browser processes');

@@ -28,7 +28,7 @@ All from this repository's own checks. Nothing here is a claim about other machi
 | What | Result |
 |---|---|
 | Found by one audit of a real machine in daily use | 3 hidden test browsers (21 days of computer work each), 463 old sessions, 3.3 GB of old downloads and history |
-| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 54 pass |
+| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 57 pass |
 | End-to-end checks with real processes and real git worktrees (`npm run strict`) | 41 pass |
 | Leftover memory freed by `--fix` in the sandbox (5 stand-in leftovers, 80 MB each) | about 500 MB |
 | Protected worktrees removed (dirty, staged-only, untracked, unmerged, detached, locked, squash-merged, keep-listed, outside the root) | 0 of 9 |
@@ -146,7 +146,9 @@ node scripts/good-roommate.mjs --config path/to/file.json
 - **It cannot tell who started a server.** A server is stopped when it matches a pattern you wrote and is older than the limit. A dev server you started yourself this morning and still use looks the same. The audit lists each process (pid, age, command line) so you can check before running `--fix`; use `keepProcessPatterns` for anything you rely on.
 - **Worktrees**: an empty, clean worktree older than `worktreeMinAgeHours` (a branch with no commits yet) counts as merged and is removed. Squash-merged branches are never removed (reported only).
 - **Other users' processes.** On a shared computer the tool does not filter by user. Run it as the person whose leftovers these are; it will only be able to end that person's processes, and it will say so when the OS refuses.
-- **Age is wall-clock time.** A laptop that slept overnight makes yesterday evening's server look many hours old. Read the age in the list before approving.
+- **Age is wall-clock time.** A laptop that slept overnight makes yesterday evening's server look many hours old. Read the age in the list before approving. The session-start scan is not affected, because it only reports servers whose parent is gone.
+- **Default server patterns.** With no `serverPatterns` setting, a built-in list of common dev servers (Vite, Next dev, webpack dev server, `http.server`, nodemon, uvicorn and similar) applies. An explicit `"serverPatterns": []` switches server checks off. Servers are still only stopped when the config allows it.
+- **WSL and containers.** The scan sees processes of the operating system it runs on. Leftovers inside WSL, Docker or a virtual machine are not visible to a Windows or macOS scan; run the audit inside that environment.
 - **macOS and Linux details are unverified**: a parent process ID of 1 is treated as "parent gone", which on macOS also describes normal background services; process names come from the first word of the command line, so some browsers (Chrome for Testing) are named differently than expected.
 - **Platforms**: the unit tests and the 41 end-to-end checks (real processes, real git worktrees, real `--fix` in a sandbox) pass in CI on Windows, macOS and Linux (Node 18 and 22). Daily use has been on Windows only. On macOS and Linux, real-world differences (see the next point) are not covered by those checks.
 - **Review.** An independent adversarial review of the script (16 findings, two of them able to delete files the README had called safe) led to the fixes described in the safety model and to `tests/review-regressions.test.mjs`. The review was one pass by one model; it is not a security audit.
@@ -157,6 +159,8 @@ node scripts/good-roommate.mjs --config path/to/file.json
 **Always-on habit.** The Claude Code plugin includes a `SessionStart` hook that gives the agent the habit at the start of every session, so it does not depend on the skill being chosen. Modes: `GOOD_ROOMMATE_MODE=full` (default), `lite` (four lines), or `off`. The hook needs Node.js 18+ and starts nothing that stays running.
 
 **Crash safety net.** The habit only works while a session is alive: if one crashes or is force-closed, its cleanup never runs. So the same hook also runs a quick, read-only scan (`--quick`, under a second) at every session start. If it finds stray processes (stale dev servers, test browsers or shells whose parent is gone, orphaned helpers), it tells the agent, which tells you in one sentence and asks before stopping anything. It changes nothing, mentions the same set of leftovers at most once per 12 hours, never delays a start by more than 8 seconds, and stays silent on any error. Worktrees, caches and transcripts are not part of the quick scan; run `/roommate` for the full audit. Turn the scan off with `GOOD_ROOMMATE_SCAN=off`.
+
+Two details keep it from crying wolf. A stale server is reported at session start only when its parent is gone: one with a live parent may belong to another open session, or may simply have kept running while the computer slept. And a parent counts as gone when its process ID was reused by a newer, unrelated program (a real parent always starts before its child).
 
 **Ledger.** Every `--fix` that removes something writes one line to `~/.good-roommate/ledger.jsonl` (what kind, how many, how much memory). `node scripts/good-roommate.mjs --gain` (or `/roommate-gain`) adds it up. The totals are what the cleanups reported, not a speed-up measurement. Set `"ledger": false` in the config to switch it off.
 
@@ -214,7 +218,7 @@ WARN Playwright keeps old browser versions: chromium, webkit
 ## Tests
 
 ```
-node --test        # 54 unit, sandbox and review-regression tests
+node --test        # 57 unit, sandbox and review-regression tests
 npm run strict     # 41 end-to-end checks: real processes, real git worktrees, a fake home folder
 ```
 

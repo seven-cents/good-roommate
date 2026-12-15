@@ -89,6 +89,7 @@ try {
     return pid;
   };
   const browsers = [runOrphan(fakeBrowser, `ms-playwright-${MARK}-a`), runOrphan(fakeBrowser, `ms-playwright-${MARK}-b`)];
+  servers.push(runOrphan(process.execPath, `${MARK}-dev4`)); // a stale server whose parent is gone (what a crashed session leaves)
   const liveParentBrowser = run(fakeBrowser, `ms-playwright-${MARK}-c`); // its parent (this harness) is alive: possibly in use
   sleep(3000);
   const memBefore = os.freemem();
@@ -132,7 +133,7 @@ try {
   const fx = cli('--fix', '--json');
   sleep(2500);
   check('--fix exits 0', fx.status === 0, 'exit ' + fx.status);
-  check('SERVERS: all 3 matching stale servers stopped', servers.every((p) => !alive(p)));
+  check('SERVERS: all 4 matching stale servers stopped', servers.every((p) => !alive(p)));
   check('SERVERS: keep-listed server survives', alive(kept));
   check('SERVERS: unrelated look-alike process survives', alive(lookalike));
   check('BROWSERS: both orphaned stand-in browsers stopped', browsers.every((p) => !alive(p)));
