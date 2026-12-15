@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 const CLI = new URL('../scripts/good-roommate.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const id = Math.random().toString(36).slice(2, 8);
@@ -118,6 +119,14 @@ try {
   check('audit reports the stale servers as ACTION', lv('servers', 'ACTION').length >= 1, (lv('servers')[1] || lv('servers')[0] || {}).msg);
   check('audit reports leftover browsers as ACTION', lv('browsers', 'ACTION').length >= 1, (lv('browsers')[0] || {}).msg);
   check('audit warns about the scheduled task with no self-archive step', lv('scheduled-tasks', 'WARN').length === 1);
+
+  // ---------- the next session start must notice leftovers of a session that never got to clean up (real orphans above), and change nothing
+  const { scanNotice } = await import(pathToFileURL(path.join(path.dirname(CLI), '..', 'hooks', 'session-start.mjs')).href);
+  const sScan = snap();
+  const startNotice = scanNotice({ script: CLI, extraArgs: ['--config', cfgFile], stampFile: path.join(R, 'notice-stamp.json'), timeoutMs: 60000 });
+  check('SESSION START: the quick scan reports the stale server and the orphaned browsers, read-only', /read-only, nothing was changed/.test(startNotice) && /stale dev\/test servers/.test(startNotice) && /leftover test-browser/.test(startNotice), startNotice.split('\n')[1]);
+  check('SESSION START: the scan stopped nothing', snap() === sScan);
+  check('SESSION START: a second start with the same leftovers stays quiet (no nagging)', scanNotice({ script: CLI, extraArgs: ['--config', cfgFile], stampFile: path.join(R, 'notice-stamp.json'), timeoutMs: 60000 }) === '');
 
   // ---------- FIX
   const fx = cli('--fix', '--json');

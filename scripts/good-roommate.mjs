@@ -605,7 +605,7 @@ export function builtInSweepDays(claudeDir) {
 
 const sumMb = (list) => Math.round(list.reduce((a, p) => a + (p.mem || 0), 0) / 1048576);
 
-export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now), hasConfig = true }) {
+export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now), hasConfig = true, quick = false }) {
   const findings = [];
   const say = (level, check, msg, extra) => findings.push({ level, check, msg, ...extra });
   const allowed = (k) => hasConfig && cfg.allowFix.includes(k);
@@ -618,7 +618,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   /** One reporting rule for every fixable finding. */
   const act = (key, check, n, what, doIt, items) => {
     if (!n) return;
-    const extra = items && items.length ? { items } : undefined;
+    const extra = { leftover: true, ...(items && items.length ? { items } : {}) };
     if (!allowed(key)) return say('WARN', check, `${n} ${what} (cleanup "${key}" is not enabled in the config, nothing changed)`, extra);
     if (!fix) return say('ACTION', check, `${n} ${what} would be cleaned (run with --fix)`, extra);
     return doIt();
@@ -637,16 +637,18 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
     }
   };
 
-  // 1. memory and disk
-  const { free, total } = freeMemory();
+  // 1. memory and disk (the quick scan skips this: it only looks for stray processes)
+  const { free, total } = quick ? { free: Infinity, total: Infinity } : freeMemory();
   const fg = Math.round((free / 1073741824) * 10) / 10;
   const tg = Math.round((total / 1073741824) * 10) / 10;
-  if (fg < cfg.memLowGB) say('WARN', 'memory', `free memory ${fg} of ${tg} GB (low)`);
+  if (quick) {
+    /* skipped */
+  } else if (fg < cfg.memLowGB) say('WARN', 'memory', `free memory ${fg} of ${tg} GB (low)`);
   else if (fg < cfg.memTightGB) say('WARN', 'memory', `free memory ${fg} of ${tg} GB (tight)`);
   else say('OK', 'memory', `free memory ${fg} of ${tg} GB`);
 
   const seenDev = new Set();
-  for (const p of [home, os.tmpdir(), ...roots]) {
+  for (const p of quick ? [] : [home, os.tmpdir(), ...roots]) {
     try {
       const dev = fs.statSync(p).dev;
       if (seenDev.has(dev) || !fs.statfsSync) continue;
@@ -700,10 +702,12 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
     if (plan.shells.length) stop(plan.shells, 'shells', 'shells', 'orphaned shell processes');
     else say('OK', 'shells', 'no orphaned shells');
     if (plan.helpers.length) {
-      say('WARN', 'helpers', `${plan.helpers.length} possible orphaned helper program(s) (MCP servers or background Claude sessions whose parent is gone), holding ${sumMb(plan.helpers)} MB. Report only, nothing was stopped; check them before ending any`, { items: describe(plan.helpers) });
+      say('WARN', 'helpers', `${plan.helpers.length} possible orphaned helper program(s) (MCP servers or background Claude sessions whose parent is gone), holding ${sumMb(plan.helpers)} MB. Report only, nothing was stopped; check them before ending any`, { leftover: true, items: describe(plan.helpers) });
     } else say('OK', 'helpers', 'no orphaned helper programs');
   }
   });
+
+  if (quick) return findings;
 
   // 5. worktrees and husks
   const gitOk = spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0;
@@ -970,7 +974,7 @@ export function summarizeLedger(text) {
 
 export function main(argv = process.argv.slice(2)) {
   if (argv.includes('--help') || argv.includes('-h')) {
-    console.log('Usage: good-roommate [--fix] [--json] [--gain] [--config <file>]\nDefault is audit only. --fix applies only the cleanups the config allows. --gain prints totals from past cleanups.');
+    console.log('Usage: good-roommate [--fix] [--json] [--quick] [--gain] [--config <file>]\nDefault is audit only. --quick checks stray processes only (a few seconds). --fix applies only the cleanups the config allows. --gain prints totals from past cleanups.');
     return 0;
   }
   if (argv.includes('--gain')) {
@@ -1015,7 +1019,7 @@ export function main(argv = process.argv.slice(2)) {
     pre.push({ level: 'WARN', check: 'config', msg: `--fix was refused: the config ${cfgFile} comes from the current folder, which could be a cloned project's file. Pass it with --config ${cfgFile} to use it on purpose (nothing was changed)` });
     fix = false;
   }
-  const findings = [...pre, ...runAudit({ cfg: mergeConfig(hasConfig ? user : null, cfgFile ? path.dirname(path.resolve(cfgFile)) : null), fix, hasConfig })];
+  const findings = [...pre, ...runAudit({ cfg: mergeConfig(hasConfig ? user : null, cfgFile ? path.dirname(path.resolve(cfgFile)) : null), fix, hasConfig, quick: argv.includes('--quick') && !fix })];
   if (fix && !(user && user.ledger === false)) {
     try {
       appendLedger(findings);

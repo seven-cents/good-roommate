@@ -5,8 +5,8 @@ Two kinds of evidence, kept apart on purpose.
 ## 1. Does the tool itself behave safely? (deterministic, reproducible)
 
 ```
-node --test        # 46 unit, sandbox and review-regression tests
-npm run strict     # 38 end-to-end checks in a throwaway sandbox
+node --test        # 54 unit, sandbox and review-regression tests
+npm run strict     # 41 end-to-end checks in a throwaway sandbox
 ```
 
 `npm run strict` creates real idle processes (with unique markers, so real processes can never match), real git worktrees of every awkward kind, a fake home folder with scheduled-task transcripts, and hostile configs. It runs the audit and `--fix` through the real command line and verifies the machine afterwards. It cleans up after itself.
