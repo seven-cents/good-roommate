@@ -19,7 +19,7 @@ A good roommate leaves a shared space the way they found it. This skill makes th
 8. **When unsure, ask.** If it is unclear whether something should stay up, ask before leaving it running or before stopping it.
 9. **Say what you cleaned up** in one line at the end of the task.
 
-The audit below is the backup for when the habit was not followed (a crash, an earlier session, another tool).
+The audit below is the backup for when the habit was not followed (a crash, an earlier session, another tool). When a session starts with a "Good Roommate scan at session start" notice, tell the user in one short sentence and ask before stopping anything on it: it was found by a read-only scan and may be in use.
 
 To make the habit apply in every session, not only when this skill loads, the user can paste `examples/CLAUDE.md.snippet` into their `CLAUDE.md`. Offer this once, never edit their `CLAUDE.md` without a yes.
 
