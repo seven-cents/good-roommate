@@ -600,7 +600,7 @@ export function cleanHusks(husks, remove = removeEmptyTree) {
       remove(h); // fails if anything was put there since the scan
       removed++;
     } catch (e) {
-      kept.push({ dir: h, ...explainFsError(e) });
+      kept.push({ dir: h, code: (e && e.code) || '', ...explainFsError(e) });
     }
   }
   return { removed, kept };
@@ -922,7 +922,35 @@ export function inspectWorktree(dir, { cfg, procs, now, repoRef, isKept = false,
 const capList = (list, n = 60) => (list.length > n ? [...list.slice(0, n), `... and ${list.length - n} more`] : list);
 const sumMb = (list) => Math.round(list.reduce((a, p) => a + (p.mem || 0), 0) / 1048576);
 
-export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now), hasConfig = true, quick = false }) {
+/** Where Good Roommate remembers what --fix could not remove (held open by another program). Owned by the tool, never the config. */
+export function waitingFile(env = process.env) {
+  return path.join(env.GOOD_ROOMMATE_HOME || path.join(os.homedir(), '.good-roommate'), 'waiting.json');
+}
+
+/** { path: {kind, first, last} }; a missing or damaged file means nothing is waiting. */
+export function readWaiting(file) {
+  if (!file) return {};
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const out = {};
+    for (const [p, v] of Object.entries(j && j.paths && typeof j.paths === 'object' ? j.paths : {})) if (v && typeof v === 'object') out[p] = { kind: v.kind === 'worktree' ? 'worktree' : 'husk', first: typeof v.first === 'string' ? v.first : '', last: typeof v.last === 'string' ? v.last : '' };
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function writeWaiting(file, rec) {
+  if (!file) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ paths: rec }, null, 2) + '\n');
+  } catch {
+    /* the record is only a convenience; a failed write changes nothing else */
+  }
+}
+
+export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now), hasConfig = true, quick = false, stateFile = null }) {
   const findings = [];
   const say = (level, check, msg, extra) => findings.push({ level, check, msg, ...extra });
   const allowed = (k) => hasConfig && cfg.allowFix.includes(k);
@@ -1086,8 +1114,23 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
         else if (w.verdict === 'keep-protected') protectedList.push(e.name);
       }
     }
-    if (!remove.length) say('OK', 'worktrees', 'no merged+clean worktrees waiting to be removed');
-    else
+    // paths a earlier --fix could not remove (held open by another program): the audit only reports them as WARN, every --fix retries them
+    const rec = readWaiting(stateFile);
+    const recOld = JSON.stringify(rec);
+    const waiting0 = JSON.parse(recOld);
+    const waitWt = [];
+    const waitHusk = [];
+    if (!fix) {
+      for (let i = remove.length - 1; i >= 0; i--) if (rec[remove[i].dir]) waitWt.push(...remove.splice(i, 1));
+      for (let i = husks.length - 1; i >= 0; i--) if (rec[husks[i]]) waitHusk.push(...husks.splice(i, 1));
+    }
+    for (const [list, what, key] of [[waitHusk, 'empty leftover worktree folder(s) held open by another program', (x) => x], [waitWt, 'merged+clean worktree(s) git could not remove (in use by another program)', (x) => x.dir]]) {
+      if (!list.length) continue;
+      const since = list.map((x) => (rec[key(x)] || {}).first).filter(Boolean).sort()[0];
+      say('WARN', 'worktrees', `waiting for a restart: ${list.length} ${what}${since ? ` since ${since.slice(0, 10)}` : ''}; the next --fix after a restart (or after closing the program using them) removes them`, { count: list.length, items: list.map(key) });
+    }
+    if (!remove.length && !waitWt.length) say('OK', 'worktrees', 'no merged+clean worktrees waiting to be removed');
+    else if (remove.length)
       act('worktrees', 'worktrees', remove.length, 'merged+clean worktrees', () => {
         let done = 0;
         const branchKept = [];
@@ -1097,8 +1140,10 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
           const r = git(['worktree', 'remove', w.dir], w.repo); // never --force
           if (!r.ok) {
             failed.push(`${path.basename(w.dir)}: ${r.err.split('\n')[0]}`);
+            rec[w.dir] = { kind: 'worktree', first: (rec[w.dir] || {}).first || new Date(now).toISOString(), last: new Date(now).toISOString() };
             continue;
           }
+          delete rec[w.dir];
           done++;
           if (w.branch && !git(['branch', '-d', w.branch], w.repo).ok) branchKept.push(w.branch);
         }
@@ -1114,8 +1159,20 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
     act('husks', 'worktrees', husks.length, 'empty leftover worktree folders', () => {
       const { removed: n, kept } = cleanHusks(husks);
       say('ACTION', 'worktrees', `removed ${n} of ${husks.length} empty worktree folders`, { done: { kind: 'husks', count: n, mb: 0 } });
-      for (const k of kept) say('WARN', 'worktrees', `not removed: ${k.dir} is ${k.reason}; ${k.hint}`);
+      for (const h of husks) delete rec[h];
+      for (const k of kept) {
+        say('WARN', 'worktrees', `not removed: ${k.dir} is ${k.reason}; ${k.hint}`);
+        if (k.code !== 'ENOTEMPTY' && k.code !== 'ENOENT') rec[k.dir] = { kind: 'husk', first: (waiting0[k.dir] || {}).first || new Date(now).toISOString(), last: new Date(now).toISOString() };
+      }
     }, husks);
+    if (fix) {
+      for (const p of Object.keys(rec)) {
+        const r = rec[p];
+        // gone, or no longer something this check would remove: no longer waiting
+        if (!fs.existsSync(p) || (r.kind === 'worktree' && !remove.some((w) => w.dir === p)) || (r.kind === 'husk' && !husks.includes(p))) delete rec[p];
+      }
+      if (JSON.stringify(rec) !== recOld) writeWaiting(stateFile, rec);
+    }
 
     // 5b. loose files and non-git folders directly inside a worktree root: nothing here is a worktree, so nothing else looks at them
     const infoOf = (e) => ({ ...e, ...treeInfo(e.dir) });
@@ -1472,7 +1529,7 @@ export function main(argv = process.argv.slice(2)) {
     fix = false;
   }
   const cfg = mergeConfig(hasConfig ? user : null, cfgFile ? path.dirname(path.resolve(cfgFile)) : null);
-  const findings = [...pre, ...(ownerMode ? runOwner({ cfg, ownerPath, dryRun: !fix, hasConfig }) : runAudit({ cfg, fix, hasConfig, quick: argv.includes('--quick') && !fix }))];
+  const findings = [...pre, ...(ownerMode ? runOwner({ cfg, ownerPath, dryRun: !fix, hasConfig }) : runAudit({ cfg, fix, hasConfig, stateFile: waitingFile(), quick: argv.includes('--quick') && !fix }))];
   if (fix && !(user && user.ledger === false)) {
     try {
       appendLedger(findings);

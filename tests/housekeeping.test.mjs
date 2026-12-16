@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   runAudit, runOwner, mergeConfig, configProblems, decideWorktree, planProcesses, planOwnerProcesses, planOrphans, pickBranches,
-  moveToArchive, worktreeKept, archiveName, dateStamp, cmdPointsInto, deadFolderInCmd, ownerPathProblem, summarizeFindings, treeInfo,
+  moveToArchive, worktreeKept, readWaiting, archiveName, dateStamp, cmdPointsInto, deadFolderInCmd, ownerPathProblem, summarizeFindings, treeInfo,
 } from '../scripts/good-roommate.mjs';
 
 const hasGit = spawnSync('git', ['--version']).status === 0;
@@ -575,4 +575,65 @@ test('--owner on a worktree inside a keepPath-contained root: judged on its own 
   } finally {
     rm(s.dir);
   }
+});
+
+// ---------------------------------------------------------------- paths that only a restart can free (1.3.2)
+
+test('waiting record: a seeded empty folder is a WARN (no ACTION) in the audit, and --fix retries and clears it', { skip: !hasGit }, () => {
+  const s = sandbox();
+  try {
+    const husk = path.join(s.roots, 'wt-empty');
+    fs.mkdirSync(husk);
+    const state = path.join(s.dir, 'state', 'waiting.json');
+    fs.mkdirSync(path.dirname(state));
+    fs.writeFileSync(state, JSON.stringify({ paths: { [husk]: { kind: 'husk', first: '2026-12-10T10:00:00.000Z', last: '2026-12-16T10:00:00.000Z' } } }));
+    const cfg = mergeConfig({ worktreeRoots: [s.roots], allowFix: ['worktrees', 'husks'], defaultBranch: 'main', scheduledTasksDir: path.join(s.dir, 'none'), transcriptRoots: [] });
+    const run = (fix) => runAudit({ cfg, fix, procs: [], hasConfig: true, stateFile: state });
+    const a = run(false);
+    assert.ok(!a.some((f) => f.level === 'ACTION'), JSON.stringify(a));
+    const w = a.find((f) => f.level === 'WARN' && /waiting for a restart: 1 empty/.test(f.msg));
+    assert.ok(w && /since 2026-12-10/.test(w.msg), JSON.stringify(a));
+    assert.equal(summarizeFindings(a).action, 0);
+    assert.ok(fs.existsSync(husk), 'the audit changes nothing');
+    run(true);
+    assert.ok(!fs.existsSync(husk), '--fix retries the recorded folder');
+    assert.deepEqual(readWaiting(state), {}, 'a removed path drops out of the record');
+  } finally {
+    rm(s.dir);
+  }
+});
+
+test('waiting record: a worktree git refuses to remove is recorded by --fix, then reported as WARN; once free, --fix removes it and clears the record', { skip: !hasGit }, () => {
+  const s = sandbox();
+  try {
+    const w = s.addDetached('stuck');
+    assert.equal(g(s.repo, 'worktree', 'lock', w).status, 0);
+    const state = path.join(s.dir, 'state', 'waiting.json');
+    const cfg = mergeConfig({ worktreeRoots: [s.roots], allowFix: ['worktrees'], worktreeMinAgeHours: 1, defaultBranch: 'main', scheduledTasksDir: path.join(s.dir, 'none'), transcriptRoots: [] });
+    const run = (fix) => runAudit({ cfg, fix, procs: [], hasConfig: true, stateFile: state });
+    const before = run(false);
+    assert.ok(before.some((f) => f.level === 'ACTION'), JSON.stringify(before));
+    {
+      run(true); // git refuses the locked worktree: recorded
+      assert.ok(fs.existsSync(w));
+      assert.ok(readWaiting(state)[w], 'the refused path is recorded');
+      const after = run(false);
+      assert.ok(!after.some((f) => f.level === 'ACTION'), JSON.stringify(after));
+      assert.ok(after.some((f) => f.level === 'WARN' && /waiting for a restart: 1 merged\+clean/.test(f.msg)), JSON.stringify(after));
+      g(s.repo, 'worktree', 'unlock', w);
+      run(true);
+      assert.ok(!fs.existsSync(w));
+      assert.deepEqual(readWaiting(state), {});
+    }
+  } finally {
+    rm(s.dir);
+  }
+});
+
+test('waiting record: a damaged state file is ignored', () => {
+  const f = path.join(tmp(), 'waiting.json');
+  fs.writeFileSync(f, '{nope');
+  assert.deepEqual(readWaiting(f), {});
+  assert.deepEqual(readWaiting(path.join(os.tmpdir(), 'gr-no-such-file.json')), {});
+  rm(path.dirname(f));
 });

@@ -28,7 +28,7 @@ All from this repository's own checks. Nothing here is a claim about other machi
 | What | Result |
 |---|---|
 | Found by one audit of a real machine in daily use | 3 hidden test browsers (21 days of computer work each), 463 old sessions, 3.3 GB of old downloads and history |
-| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 94 pass |
+| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 97 pass |
 | End-to-end checks with real processes and real git worktrees (`npm run strict`) | 55 pass |
 | Leftover memory freed by `--fix` in the sandbox (5 stand-in leftovers, 80 MB each) | about 500 MB |
 | Protected worktrees removed (dirty, staged-only, untracked, unmerged, detached, locked, squash-merged, keep-listed, outside the root) | 0 of 9 |
@@ -137,6 +137,7 @@ node scripts/good-roommate.mjs --config path/to/file.json
 4. **A worktree is removed only when git, the files and the clock all agree it is finished.** It must be on a branch merged into the default branch, not a protected branch (`main`, `master`, `develop`, `dev`, `trunk`, `staging`, `production`, `release/*`, or your `protectedBranches`), clean (no changes, no untracked files, no ignored files outside rebuildable folders such as `node_modules`, no files hidden by `assume-unchanged` or `skip-worktree`), not in use by a running process, and without recent activity inside `worktreeMinAgeHours` (default 12; it looks at the newest of the worktree's creation, HEAD, index and reflog). The state is checked again just before each removal. Removal uses git's own non-force `git worktree remove`, then `git branch -d`. Branches merged by squash are not detected as merged and are reported, not removed.
 5. **Keep-lists win.** Any process whose command line matches `keepProcessPatterns` (regular expressions are tried against both slash spellings), and any path under `keepPaths` (environment variables expanded, relative paths taken from the config file's folder, links resolved), is never touched. The tool never stops itself or its parent processes. A config with a typo in a key, a wrong type or an invalid regular expression blocks `--fix` until it is corrected.
 6. **Processes are re-checked before they are ended.** `--fix` plans again from a fresh process list and only ends a process that is still the same one (same ID, command line and start time). On macOS and Linux it asks (SIGTERM) before forcing (SIGKILL). A process the OS refuses to end is reported once, not retried.
+7. **Paths only a restart can free are not an ACTION.** When `--fix` cannot remove an empty leftover folder or a merged worktree because another program holds it open, the path goes into `~/.good-roommate/waiting.json` (first and last try; owned by the tool, not the config). The audit stays read-only: it reads that file and reports those paths as one WARN ("waiting for a restart ... since <date>"), never ACTION, so `--json` consumers see no leftover to fix. Every `--fix` still retries them; a path that is removed, missing or no longer a candidate drops out of the record.
 7. **Test browsers are only ended when their parent is gone.** An old browser whose parent is still running may be in use and is only reported.
 8. **The config comes from you.** Configs in your own folders are used automatically. A config in the current folder (which a cloned project could contain) is used for the audit only; `--fix` needs it passed with `--config`. The config in use is printed first on every run.
 9. **Transcripts** are deleted only when the first typed message of the conversation starts with a recurring scheduled task's prompt and nothing was typed after it. A conversation a person continued, or one that merely contains the prompt in a tool result, is kept. Tasks whose prompt starts with "One-time" are skipped.
@@ -228,7 +229,7 @@ WARN Playwright keeps old browser versions: chromium, webkit
 ## Tests
 
 ```
-node --test        # 94 unit, sandbox and review-regression tests
+node --test        # 97 unit, sandbox and review-regression tests
 npm run strict     # 55 end-to-end checks: real processes, real git worktrees, a fake home folder
 ```
 
