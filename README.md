@@ -28,8 +28,8 @@ All from this repository's own checks. Nothing here is a claim about other machi
 | What | Result |
 |---|---|
 | Found by one audit of a real machine in daily use | 3 hidden test browsers (21 days of computer work each), 463 old sessions, 3.3 GB of old downloads and history |
-| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 91 pass |
-| End-to-end checks with real processes and real git worktrees (`npm run strict`) | 53 pass |
+| Unit and sandbox tests (`node --test`), including 14 regression tests from the independent safety review | 94 pass |
+| End-to-end checks with real processes and real git worktrees (`npm run strict`) | 55 pass |
 | Leftover memory freed by `--fix` in the sandbox (5 stand-in leftovers, 80 MB each) | about 500 MB |
 | Protected worktrees removed (dirty, staged-only, untracked, unmerged, detached, locked, squash-merged, keep-listed, outside the root) | 0 of 9 |
 | Benchmark: 3 cleanup tasks, with and without the skill, Claude Sonnet 5.5, 5 runs each (graded by script) | Left something behind in 9 of 15 runs without the skill, 0 of 15 with it |
@@ -152,7 +152,7 @@ node scripts/good-roommate.mjs --config path/to/file.json
 - **Default server patterns.** With no `serverPatterns` setting, a built-in list of common dev servers (Vite, Next dev, webpack dev server, `http.server`, nodemon, uvicorn and similar) applies. An explicit `"serverPatterns": []` switches server checks off. Servers are still only stopped when the config allows it.
 - **WSL and containers.** The scan sees processes of the operating system it runs on. Leftovers inside WSL, Docker or a virtual machine are not visible to a Windows or macOS scan; run the audit inside that environment.
 - **macOS and Linux details are unverified**: a parent process ID of 1 is treated as "parent gone", which on macOS also describes normal background services; process names come from the first word of the command line, so some browsers (Chrome for Testing) are named differently than expected.
-- **Platforms**: the unit tests and the 53 end-to-end checks (real processes, real git worktrees, real `--fix` in a sandbox) pass in CI on Windows, macOS and Linux (Node 18 and 22). Daily use has been on Windows only. On macOS and Linux, real-world differences (see the next point) are not covered by those checks.
+- **Platforms**: the unit tests and the 55 end-to-end checks (real processes, real git worktrees, real `--fix` in a sandbox) pass in CI on Windows, macOS and Linux (Node 18 and 22). Daily use has been on Windows only. On macOS and Linux, real-world differences (see the next point) are not covered by those checks.
 - **Review.** An independent adversarial review of the script (16 findings, two of them able to delete files the README had called safe) led to the fixes described in the safety model and to `tests/review-regressions.test.mjs`. The review was one pass by one model; it is not a security audit.
 - **The habit is guidance, not enforcement.** In small trials agents followed it, but nothing forces an agent to.
 
@@ -192,7 +192,7 @@ Looked up in this order: `--config`, then your home folder (`~/.good-roommate.co
 | `browserMaxAgeHours` | 2 | Older test browsers are leftovers |
 | `orphanGraceMinutes` | 10 | A browser with a dead parent is only a leftover after this long |
 | `shellNames` / `shellMaxAgeHours` | Windows: bash.exe, conhost.exe / 1 | Orphaned shell helpers |
-| `keepPaths` | `[]` | Never touched |
+| `keepPaths` | `[]` | Never touched. The more specific setting wins: a keepPath that merely contains a configured `worktreeRoots` entry (for example the main repo whose `.claude/worktrees` is the root) does not protect the linked worktrees inside that root, they are judged on their own merits; the audit prints one WARN about it. List a worktree folder itself (or the root) to protect it |
 | `keepProcessPatterns` | `[]` | Never stopped |
 | `allowFix` | `[]` | `servers`, `browsers`, `shells`, `worktrees`, `husks`, `transcripts`, `branches`, `orphans` |
 | `orphanArchiveDays` | 14 | Loose files and non-git folders in a worktree root older than this (days since the newest change inside) may be moved to the archive; 0 = never |
@@ -228,8 +228,8 @@ WARN Playwright keeps old browser versions: chromium, webkit
 ## Tests
 
 ```
-node --test        # 91 unit, sandbox and review-regression tests
-npm run strict     # 53 end-to-end checks: real processes, real git worktrees, a fake home folder
+node --test        # 94 unit, sandbox and review-regression tests
+npm run strict     # 55 end-to-end checks: real processes, real git worktrees, a fake home folder
 ```
 
 The tests use temp folders, fake process lists and throwaway git repos. They never touch the real machine. `npm run strict` covers dirty, staged, untracked, unmerged, detached, locked, squash-merged and out-of-root worktrees, keep-lists, look-alike processes, old human versus automated transcripts, hostile configs and idempotence.

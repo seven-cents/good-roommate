@@ -159,6 +159,15 @@ export function isUnder(child, base) {
   return c === b || c.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
 }
 
+/**
+ * Is a linked worktree protected by keepPaths? The more specific setting wins: a keepPath that merely contains a
+ * configured worktree root (the main repo whose .claude/worktrees is the root) does not protect the worktrees
+ * inside that root; a keepPath equal to the root, or inside it, still does.
+ */
+export function worktreeKept(dir, keepPaths, roots) {
+  return keepPaths.some((k) => isUnder(dir, k) && !roots.some((r) => isUnder(dir, r) && isUnder(r, k) && !isUnder(k, r)));
+}
+
 /** Pattern = case-insensitive substring (slashes ignored), or "re:<regex>" for a regular expression. */
 export function matchesPattern(text, pattern) {
   if (!text || !pattern) return false;
@@ -1031,6 +1040,10 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   else if (!gitOk) say('WARN', 'worktrees', 'git not found, worktrees not checked');
   else guard('worktrees', () => {
     say('OK', 'worktrees', `note: Claude Code's own sweep removes the worktrees it created after ${builtInSweepDays(claudeDir)} days; this check covers the time in between and worktrees it did not create`);
+    for (const root of roots) {
+      const k = keepPaths.find((x) => isUnder(root, x) && !isUnder(x, root));
+      if (k) say('WARN', 'worktrees', `worktree root ${root} sits inside keepPaths entry ${k}: the more specific setting wins, so linked worktrees in that root are judged on their own merits (merged, clean, unused, old enough); ${k} itself, its files and non-worktree folders stay protected. List a worktree's own folder in keepPaths to protect it.`);
+    }
     const remove = [];
     const dirty = [];
     const unmerged = [];
@@ -1062,7 +1075,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
           else if (!e.name.startsWith('.')) orphanEntries.push({ root, name: e.name, dir, isDir: true });
           continue;
         }
-        const w = inspectWorktree(dir, { cfg, procs, now, repoRef, isKept: isKept(dir) });
+        const w = inspectWorktree(dir, { cfg, procs, now, repoRef, isKept: worktreeKept(dir, keepPaths, roots) });
         if (!w) continue;
         repos.add(w.repo);
         if (w.main) continue; // a main checkout, not a linked worktree
@@ -1341,7 +1354,7 @@ export function runOwner({ cfg, ownerPath, dryRun = false, hasConfig = true, now
   const after = dryRun ? procs : relist(); // look again: what was just stopped no longer counts as "in use"
   const wouldStop = new Set(dryRun ? ['servers', 'browsers', 'shells'].filter(allowed).flatMap((k) => planned[k]).map((p) => p.pid) : []); // a dry run pretends they are already gone
   const others = after ? after.filter((p) => !mine.has(p.pid) && !wouldStop.has(p.pid)) : after;
-  const w = inspectWorktree(owner, { cfg, procs: others, now, repoRef: makeRepoRef(cfg, false), isKept: keepPaths.some((k) => isUnder(owner, k)), ignoreYoung: true });
+  const w = inspectWorktree(owner, { cfg, procs: others, now, repoRef: makeRepoRef(cfg, false), isKept: worktreeKept(owner, keepPaths, cfg.worktreeRoots.map((r) => resolveConfigured(r, cfg.baseDir))), ignoreYoung: true });
   if (!w) return say('WARN', 'worktrees', `git could not read ${owner}; left in place`), findings;
   if (w.main) return say('OK', 'worktrees', `${owner} is a main checkout, not a linked worktree: left in place`), findings;
   const why = {

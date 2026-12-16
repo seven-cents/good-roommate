@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   runAudit, runOwner, mergeConfig, configProblems, decideWorktree, planProcesses, planOwnerProcesses, planOrphans, pickBranches,
-  moveToArchive, archiveName, dateStamp, cmdPointsInto, deadFolderInCmd, ownerPathProblem, summarizeFindings, treeInfo,
+  moveToArchive, worktreeKept, archiveName, dateStamp, cmdPointsInto, deadFolderInCmd, ownerPathProblem, summarizeFindings, treeInfo,
 } from '../scripts/good-roommate.mjs';
 
 const hasGit = spawnSync('git', ['--version']).status === 0;
@@ -524,5 +524,55 @@ test('--json output carries the summary next to the findings', () => {
     assert.ok(Array.isArray(j.findings));
   } finally {
     rm(home);
+  }
+});
+
+// ---------------------------------------------------------------- keepPaths that contain a worktree root (1.3.1)
+
+test('worktreeKept: the more specific setting wins, a keepPath equal to or inside the root still protects', () => {
+  const main = path.resolve('/gr-kp/repo');
+  const root = path.join(main, '.claude', 'worktrees');
+  const wt = path.join(root, 'a');
+  assert.equal(worktreeKept(wt, [main], [root]), false, 'main repo in keepPaths does not hide the worktrees in its own root');
+  assert.equal(worktreeKept(wt, [main], []), true, 'without a configured root the keepPath applies as before');
+  assert.equal(worktreeKept(wt, [root], [root]), true, 'a keepPath equal to the root protects the whole root');
+  assert.equal(worktreeKept(wt, [wt], [root]), true, 'a keepPath on the worktree itself protects it');
+  assert.equal(worktreeKept(wt, [path.join(root, 'a', 'sub')], [root]), false);
+  assert.equal(worktreeKept(path.join(main, 'other'), [main], [root]), true, 'folders outside the root stay protected');
+});
+
+test('keepPaths containing the worktree root: merged clean worktrees are cleaned, an explicitly kept one stays, one WARN says what wins', { skip: !hasGit }, () => {
+  const s = sandbox();
+  try {
+    const merged = s.addDetached('merged-one');
+    const explicit = s.addDetached('explicit-keep');
+    const unmerged = s.addBranch('unmerged-one', 'feat-x');
+    s.commitIn(unmerged, 'work.txt');
+    const cfg = { keepPaths: [s.dir, explicit] };
+    const first = s.audit(cfg, [], false);
+    assert.ok(first.some((f) => f.level === 'WARN' && /sits inside keepPaths/.test(f.msg) && /more specific/.test(f.msg)), JSON.stringify(first));
+    assert.ok(first.some((f) => f.level === 'ACTION' && /1 merged\+clean worktrees would be cleaned/.test(f.msg)), JSON.stringify(first));
+    s.audit(cfg, [], true);
+    assert.ok(!fs.existsSync(merged), 'merged worktree is removed although a keepPath contains its root');
+    assert.ok(fs.existsSync(explicit), 'a worktree listed in keepPaths stays');
+    assert.ok(fs.existsSync(path.join(unmerged, 'work.txt')), 'unmerged work stays');
+    assert.ok(fs.existsSync(path.join(s.repo, 'a.txt')), 'the main checkout is never touched');
+    // no keepPath around the root: no WARN
+    assert.ok(!s.audit({}, [], false).some((f) => /sits inside keepPaths/.test(f.msg)));
+  } finally {
+    rm(s.dir);
+  }
+});
+
+test('--owner on a worktree inside a keepPath-contained root: judged on its own merits', { skip: !hasGit }, () => {
+  const s = sandbox();
+  try {
+    const w = s.addDetached('owner-one');
+    const cfg = mergeConfig({ worktreeRoots: [s.roots], keepPaths: [s.dir], allowFix: ['worktrees'], defaultBranch: 'main', scheduledTasksDir: path.join(s.dir, 'none') });
+    const dry = runOwner({ cfg, ownerPath: w, dryRun: true, procs: [], relist: () => [] });
+    assert.ok(!dry.some((f) => /keep-list/.test(f.msg)), JSON.stringify(dry));
+    assert.ok(dry.some((f) => f.check === 'worktrees' && /would be removed/.test(f.msg)), JSON.stringify(dry));
+  } finally {
+    rm(s.dir);
   }
 });

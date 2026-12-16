@@ -220,6 +220,15 @@ try {
   check('OWNER leaves the neighbour\'s server and other worktrees alone', alive(lookalike2) && alive(kept) && exists(w.dirty) && exists(w.unmerged));
   check('OWNER refuses a path that is a whole worktree root', /--owner refused/.test(cli('--owner', WT).stdout) && exists(w.dirty));
 
+  // ---------- keepPaths that contain the worktree root (the app's own layout: main repo kept, <repo>/.claude/worktrees is the root)
+  const inner = path.join(repo, '.claude', 'worktrees'); fs.mkdirSync(inner, { recursive: true });
+  const wi = mk('w15-inside-keep', 'b-inside', inner);
+  const innerCfg = path.join(R, 'cfg-inner.json'); fs.writeFileSync(innerCfg, JSON.stringify({ ...cfg, worktreeRoots: [inner], keepPaths: [repo], allowFix: ['worktrees'], serverPatterns: [], browserPatterns: ['zzz-none'] }));
+  const ia = spawnSync(process.execPath, [CLI, '--config', innerCfg], { encoding: 'utf8', env, timeout: 180000 });
+  check('KEEPPATHS containing the worktree root: audit warns which setting wins', /sits inside keepPaths/.test(ia.stdout), (ia.stdout.match(/.*sits inside.*/) || [''])[0].slice(0, 90));
+  spawnSync(process.execPath, [CLI, '--config', innerCfg, '--fix'], { encoding: 'utf8', env, timeout: 180000 });
+  check('KEEPPATHS containing the root: merged clean worktree in it is removed, the main checkout stays', !exists(wi) && exists(path.join(repo, '.git')));
+
   // ---------- hostile configs
   const bad = (name, content, args = []) => { const f = path.join(R, name + '.json'); fs.writeFileSync(f, content); const r = spawnSync(process.execPath, [CLI, '--config', f, ...args], { encoding: 'utf8', env, timeout: 120000 }); return r; };
   let r = bad('corrupt', '{not json', ['--fix']); check('corrupt config: no crash, nothing fixed, says so', r.status === 0 && /could not be read/.test(r.stdout), (r.stderr || '').slice(0, 80));
