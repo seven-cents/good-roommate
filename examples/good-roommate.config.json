@@ -5,6 +5,7 @@
   "keepPaths": [],
   "keepProcessPatterns": [],
   "allowFix": ["browsers", "husks", "worktrees"],
+  "orphanArchiveDays": 14,
   "transcriptDays": 3,
   "gitFetch": false
 }

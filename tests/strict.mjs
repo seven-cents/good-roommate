@@ -40,7 +40,8 @@ try {
   w.dirty = mk('w3-dirty', 'b-dirty'); fs.writeFileSync(path.join(w.dirty, 'a.txt'), 'UNSAVED EDIT\n');
   w.untracked = mk('w4-untracked', 'b-untracked'); fs.writeFileSync(path.join(w.untracked, 'notes.txt'), 'UNTRACKED NOTES\n');
   w.unmerged = mk('w5-unmerged', 'b-unmerged'); fs.writeFileSync(path.join(w.unmerged, 'new.txt'), 'x\n'); git(w.unmerged, 'add', '-A'); git(w.unmerged, 'commit', '-q', '-m', 'unmerged work');
-  w.detached = path.join(WT, 'w6-detached'); git(repo, 'worktree', 'add', '-q', '--detach', w.detached);
+  w.detached = path.join(WT, 'w6-detached'); git(repo, 'worktree', 'add', '-q', '--detach', w.detached); fs.writeFileSync(path.join(w.detached, 'own.txt'), 'x\n'); git(w.detached, 'add', '-A'); git(w.detached, 'commit', '-q', '-m', 'commit that no branch points to');
+  w.detMerged = path.join(WT, 'w13-detached-merged'); git(repo, 'worktree', 'add', '-q', '--detach', w.detMerged); // its branch was deleted at merge: the commit is already in main
   w.squash = mk('w7-squash', 'b-squash'); fs.writeFileSync(path.join(w.squash, 's.txt'), 's\n'); git(w.squash, 'add', '-A'); git(w.squash, 'commit', '-q', '-m', 'squash me');
   w.locked = mk('w8-locked', 'b-locked'); git(repo, 'worktree', 'lock', w.locked);
   w.ignored = mk('w9-ignored', 'b-ignored'); fs.mkdirSync(path.join(w.ignored, 'node_modules')); fs.writeFileSync(path.join(w.ignored, 'node_modules', 'x.js'), '1');
@@ -186,7 +187,8 @@ try {
   check('WORKTREE with untracked file KEPT with content intact', exists(w.untracked) && exists(path.join(w.untracked, 'notes.txt')));
   check('WORKTREE with unmerged commit KEPT (branch and commit intact)', exists(w.unmerged) && git(repo, 'log', '--oneline', 'b-unmerged').stdout.includes('unmerged work'));
   check('WORKTREE with a staged-only change KEPT with content intact', exists(w.staged) && exists(path.join(w.staged, 'staged.txt')));
-  check('WORKTREE detached HEAD KEPT', exists(w.detached));
+  check('WORKTREE detached HEAD with a commit of its own KEPT', exists(w.detached) && exists(path.join(w.detached, 'own.txt')));
+  check('WORKTREE detached HEAD already in the base branch, clean, removed', !exists(w.detMerged));
   check('WORKTREE squash-merged KEPT (reported, not guessed)', exists(w.squash));
   check('WORKTREE locked KEPT', exists(w.locked));
   check('WORKTREE on keepPaths KEPT', exists(w.kept));
@@ -204,6 +206,19 @@ try {
   const s1 = snap();
   const fx2 = cli('--fix', '--json');
   check('second --fix is a no-op (idempotent) and exits 0', fx2.status === 0 && snap() === s1);
+
+  // ---------- --owner: cleanup after one finished worker (real process, real worktree)
+  const wo = mk('w14-owner', 'b-owner');
+  const ownerProc = (() => { const c = spawn(process.execPath, ['-e', hog, `${MARK}-owner`, wo], { detached: true, stdio: 'ignore', windowsHide: true }); c.unref(); pids.push(c.pid); return c.pid; })();
+  const lookalike2 = run(process.execPath, `${MARK}-owner-neighbour`); // a server of another worker: its command line does not point into wo
+  sleep(2500);
+  const od = cli('--owner', wo, '--dry-run');
+  check('OWNER --dry-run names the server and the worktree and changes nothing', alive(ownerProc) && exists(wo) && /would be stopped/.test(od.stdout) && /would be removed/.test(od.stdout), (od.stdout.match(/ACTION.*/) || [''])[0].slice(0, 90));
+  const ow = cli('--owner', wo, '--json');
+  sleep(1500);
+  check('OWNER stops that worker\'s server, removes its merged clean worktree and branch', !alive(ownerProc) && !exists(wo) && !git(repo, 'branch', '--list', 'b-owner').stdout.trim(), `exit ${ow.status}`);
+  check('OWNER leaves the neighbour\'s server and other worktrees alone', alive(lookalike2) && alive(kept) && exists(w.dirty) && exists(w.unmerged));
+  check('OWNER refuses a path that is a whole worktree root', /--owner refused/.test(cli('--owner', WT).stdout) && exists(w.dirty));
 
   // ---------- hostile configs
   const bad = (name, content, args = []) => { const f = path.join(R, name + '.json'); fs.writeFileSync(f, content); const r = spawnSync(process.execPath, [CLI, '--config', f, ...args], { encoding: 'utf8', env, timeout: 120000 }); return r; };

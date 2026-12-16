@@ -40,6 +40,8 @@ To make the habit apply in every session, not only when this skill loads, the us
    ```
    Then report what was done and any `WARN` lines it printed.
 4. Never delete or stop anything by hand that the tool did not list. Caches, other worktrees and unknown processes are reported, never touched.
+5. Other kinds of leftover the audit lists: merged local branches (`branches`) and loose files or non-git folders in a worktree root (`orphans`, which only ever MOVES them into a dated archive folder). Both need their entry in `allowFix`.
+6. When a worker session that used its own worktree has just finished, `node scripts/good-roommate.mjs --owner <worktree folder>` (add `--dry-run` to preview) stops that folder's servers, test browsers and orphaned shells and removes the worktree if it is merged and clean. It never touches anything that does not point into that folder.
 
 ## First run (no config yet)
 

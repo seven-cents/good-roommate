@@ -14,7 +14,7 @@ const DAY = 24 * HOUR;
 
 // ---------------------------------------------------------------- defaults
 
-export const FIX_KEYS = ['servers', 'browsers', 'shells', 'worktrees', 'husks', 'transcripts'];
+export const FIX_KEYS = ['servers', 'browsers', 'shells', 'worktrees', 'husks', 'transcripts', 'branches', 'orphans'];
 
 export function defaults() {
   return {
@@ -35,6 +35,8 @@ export function defaults() {
     scheduledTasksDir: null,
     selfArchivePatterns: ['archive_session'],
     worktreeMinAgeHours: 12,
+    orphanArchiveDays: 14,
+    orphanArchiveName: '_gr-archive',
     gitFetch: false,
     defaultBranch: null,
     cpuWarnDays: 1,
@@ -50,7 +52,7 @@ export function defaults() {
 }
 
 const LIST_KEYS = ['worktreeRoots', 'serverPatterns', 'serverProcessNames', 'keepPaths', 'keepProcessPatterns', 'allowFix', 'browserPatterns', 'helperNames', 'helperPatterns', 'cpuWatchNames', 'selfArchivePatterns', 'shellNames', 'protectedBranches'];
-const NUMBER_KEYS = ['serverMaxAgeHours', 'browserMaxAgeHours', 'orphanGraceMinutes', 'shellMaxAgeHours', 'transcriptDays', 'worktreeMinAgeHours', 'cpuWarnDays', 'diskWarnGB', 'memTightGB', 'memLowGB'];
+const NUMBER_KEYS = ['serverMaxAgeHours', 'browserMaxAgeHours', 'orphanGraceMinutes', 'shellMaxAgeHours', 'transcriptDays', 'worktreeMinAgeHours', 'orphanArchiveDays', 'cpuWarnDays', 'diskWarnGB', 'memTightGB', 'memLowGB'];
 const PATTERN_KEYS = ['serverPatterns', 'keepProcessPatterns', 'browserPatterns', 'helperPatterns'];
 
 /** Common dev servers, used only when the config has no `serverPatterns` setting at all (an explicit empty list switches server checks off). */
@@ -69,6 +71,9 @@ export const DEFAULT_SERVER_PATTERNS = [
   're:flask.*\\brun\\b',
 ];
 
+/** A single folder name (no separators, not a dot name): where moved leftovers go inside a worktree root. */
+const validArchiveName = (n) => typeof n === 'string' && /^[^\\/:*?"<>|\s.][^\\/:*?"<>|]*$/.test(n) && !n.endsWith('.') && !n.endsWith(' ');
+
 export function mergeConfig(user, baseDir = null) {
   const cfg = { ...defaults(), ...(user && typeof user === 'object' && !Array.isArray(user) ? user : {}) };
   for (const k of LIST_KEYS) {
@@ -81,6 +86,7 @@ export function mergeConfig(user, baseDir = null) {
   if (cfg.transcriptRoots !== null) cfg.transcriptRoots = Array.isArray(cfg.transcriptRoots) ? cfg.transcriptRoots.filter((x) => typeof x === 'string') : null;
   if (cfg.scheduledTasksDir !== null && typeof cfg.scheduledTasksDir !== 'string') cfg.scheduledTasksDir = null;
   if (cfg.defaultBranch !== null && typeof cfg.defaultBranch !== 'string') cfg.defaultBranch = null;
+  if (!validArchiveName(cfg.orphanArchiveName)) cfg.orphanArchiveName = defaults().orphanArchiveName;
   cfg.gitFetch = cfg.gitFetch === true;
   cfg.autoClean = cfg.autoClean !== false;
   cfg.cacheDirs = Array.isArray(cfg.cacheDirs) ? cfg.cacheDirs.filter((c) => c && typeof c === 'object' && typeof c.path === 'string') : [];
@@ -112,6 +118,7 @@ export function configProblems(user) {
       }
     }
   }
+  if ('orphanArchiveName' in user && !validArchiveName(user.orphanArchiveName)) out.push('"orphanArchiveName" must be one plain folder name (no slashes, not starting with a dot)');
   if ('transcriptRoots' in user && user.transcriptRoots !== null && !(Array.isArray(user.transcriptRoots) && user.transcriptRoots.every((x) => typeof x === 'string'))) out.push('"transcriptRoots" must be a list of folders or null');
   if ('scheduledTasksDir' in user && user.scheduledTasksDir !== null && typeof user.scheduledTasksDir !== 'string') out.push('"scheduledTasksDir" must be a folder or null');
   if ('cacheDirs' in user && !(Array.isArray(user.cacheDirs) && user.cacheDirs.every((c) => c && typeof c === 'object' && typeof c.path === 'string'))) out.push('"cacheDirs" must be a list of objects with a "path"');
@@ -186,7 +193,47 @@ export function protectedPids(procs, selfPid) {
   return out;
 }
 
-export function planProcesses(procs, cfg, now, selfPid = process.pid) {
+const fwd = (s) => String(s || '').replace(/\\/g, '/');
+
+/** True when a command line contains `dir` as a whole folder path (so `/work/wt1` does not match `/work/wt10`). */
+export function cmdPointsInto(cmd, dir) {
+  if (!cmd || !dir) return false;
+  const d = fwd(dir).replace(/\/+$/, '').toLowerCase();
+  if (!d) return false;
+  const c = fwd(cmd).toLowerCase();
+  let at = c.indexOf(d);
+  while (at >= 0) {
+    const next = c.charAt(at + d.length);
+    if (!next || /[\s/"'`;,)]/.test(next)) return true;
+    at = c.indexOf(d, at + 1);
+  }
+  return false;
+}
+
+/**
+ * The first folder that no longer exists on a path in the command line that starts inside one of `roots`.
+ * Only a folder counts (a missing last part with a file extension may just be a file that was moved). `exists` is injectable for tests.
+ */
+export function deadFolderInCmd(cmd, roots, exists = fs.existsSync) {
+  const text = fwd(cmd);
+  for (const root of roots) {
+    const r = fwd(root).replace(/\/+$/, '');
+    if (!r) continue;
+    const re = new RegExp(r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '((?:/[^\\s"\'`/;,)]+)*)', 'gi');
+    for (const m of text.matchAll(re)) {
+      const parts = m[1].split('/').filter(Boolean);
+      let cur = text.slice(m.index, m.index + r.length);
+      for (let i = 0; i < parts.length; i++) {
+        cur += '/' + parts[i];
+        if (i === parts.length - 1 && /\.[a-z0-9]{1,8}$/i.test(parts[i])) break; // a last part with an extension is a file, not a folder
+        if (!exists(cur)) return cur;
+      }
+    }
+  }
+  return null;
+}
+
+export function planProcesses(procs, cfg, now, selfPid = process.pid, opts = {}) {
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   /** The parent is gone, or its pid was reused by a newer, unrelated process (a real parent always started before its child). */
   const parentGone = (p) => {
@@ -206,6 +253,9 @@ export function planProcesses(procs, cfg, now, selfPid = process.pid) {
   const serversOld = serversAll.filter((p) => ageMs(p.start, now) > cfg.serverMaxAgeHours * HOUR);
   // Old AND parentless: the session or shell that started it is gone (crashed, closed). An old server with a live parent may be in use by another open session, or have been running through a sleep.
   const serversOrphaned = serversOld.filter(parentGone);
+  // A server whose command line points into a folder under a worktree root that no longer exists is stale whatever its age: the worktree it served was removed.
+  const deadRoots = opts.roots || [];
+  const serversDeadPath = deadRoots.length ? serversAll.filter((p) => deadFolderInCmd(p.cmd, deadRoots, opts.exists)) : [];
 
   const browserName = /chrom|firefox|webkit|msedge|playwright|pw_run|headless|browser/i;
   const browsersAll = procs.filter((p) => ok(p) && browserName.test(p.name) && matchesAny(p.cmd, cfg.browserPatterns));
@@ -236,7 +286,7 @@ export function planProcesses(procs, cfg, now, selfPid = process.pid) {
       parentGone(p) &&
       ageMs(p.start, now) > cfg.orphanGraceMinutes * 60e3,
   );
-  return { serversAll, serversOld, serversOrphaned, browsersAll, browsersBad, browsersOld, shells, cpuHogs, helpers };
+  return { serversAll, serversOld, serversOrphaned, serversDeadPath, browsersAll, browsersBad, browsersOld, shells, cpuHogs, helpers };
 }
 
 /** Parse `git worktree list --porcelain`. */
@@ -253,15 +303,126 @@ export function parseWorktreeList(text) {
 }
 
 /** Decide what happens to one worktree. Order matters: nothing unsafe is ever 'remove'. */
-export function decideWorktree({ kept, young, branch, merged, dirty, protectedBranch, busy }) {
+export function decideWorktree({ kept, young, branch, detached = false, merged, dirty, protectedBranch, busy }) {
   if (kept) return 'keep-config';
   if (young) return 'keep-young';
-  if (!branch) return 'keep-detached';
+  // A detached HEAD is merged work when that commit is already in the base branch (its branch was deleted at merge); any other detached HEAD may hold commits nothing else points to.
+  if (!branch && !(detached && merged)) return 'keep-detached';
   if (protectedBranch) return 'keep-protected';
   if (busy) return 'keep-busy';
   if (!merged) return 'keep-unmerged';
   if (dirty) return 'keep-dirty';
   return 'remove';
+}
+
+/**
+ * Processes that belong to one finished piece of work: a command line that points into `ownerPath`.
+ * Dev servers and test browsers of any age, and shells whose parent is gone. Never this tool or its parents, never the keep-list.
+ */
+export function planOwnerProcesses(procs, cfg, ownerPath, selfPid = process.pid) {
+  const safe = protectedPids(procs, selfPid);
+  const kept = (p) => matchesAny(p.cmd, cfg.keepProcessPatterns) || matchesAny(p.name, cfg.keepProcessPatterns);
+  const mine = procs.filter((p) => !safe.has(p.pid) && p.pid > 4 && !kept(p) && cmdPointsInto(p.cmd, ownerPath));
+  const byPid = new Map(procs.map((p) => [p.pid, p]));
+  const parentGone = (p) => p.ppid === 1 || !byPid.has(p.ppid) || (p.start > 0 && byPid.get(p.ppid).start > p.start + 5000);
+  const serverNames = cfg.serverProcessNames.map(baseName);
+  const browserName = /chrom|firefox|webkit|msedge|playwright|pw_run|headless|browser/i;
+  const shellNames = cfg.shellNames.map((n) => n.toLowerCase());
+  return {
+    servers: mine.filter((p) => cfg.serverPatterns.length && serverNames.includes(baseName(p.name)) && matchesAny(p.cmd, cfg.serverPatterns)),
+    browsers: mine.filter((p) => browserName.test(p.name) && matchesAny(p.cmd, cfg.browserPatterns)),
+    shells: mine.filter((p) => shellNames.includes(String(p.name).toLowerCase()) && parentGone(p)),
+  };
+}
+
+/**
+ * Loose files and non-git folders directly inside a worktree root, split into what may be moved to the archive
+ * (older than `minDays`, not kept, not in use) and what is left alone (too new, kept, busy).
+ * `entries`: [{name, dir, isDir, bytes, newest (ms of the newest file), partial (the scan stopped early)}].
+ */
+export function planOrphans(entries, { now, minDays, isKept = () => false, busy = () => false }) {
+  const movable = [];
+  const recent = [];
+  const kept = [];
+  const inUse = [];
+  for (const e of entries) {
+    const ageDays = e.newest > 0 ? Math.floor((now - e.newest) / DAY) : 0;
+    const item = { ...e, ageDays };
+    if (isKept(e.dir)) kept.push(item);
+    else if (busy(e.dir)) inUse.push(item);
+    else if (e.partial || !isOldEnough(e.newest, now, minDays)) recent.push(item);
+    else movable.push(item);
+  }
+  return { movable, recent, kept, inUse };
+}
+
+/** `2026-12-16` for a timestamp, in local time. */
+export function dateStamp(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Free name inside the archive folder: `name`, then `name (2)`, `name (3)` ... `exists` is injectable for tests. */
+export function archiveName(dir, name, exists = fs.existsSync) {
+  if (!exists(path.join(dir, name))) return name;
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  for (let i = 2; i < 1000; i++) if (!exists(path.join(dir, `${stem} (${i})${ext}`))) return `${stem} (${i})${ext}`;
+  throw new Error('no free name in the archive folder');
+}
+
+/** Moves (never deletes) items into `<root>/<archive>/<date>/`. `rename` and `mkdir` are injectable for tests. Returns what moved and what did not. */
+export function moveToArchive(items, root, archive, now, { rename = fs.renameSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true }), exists = fs.existsSync } = {}) {
+  const dest = path.join(root, archive, dateStamp(now));
+  const moved = [];
+  const failed = [];
+  for (const it of items) {
+    try {
+      mkdir(dest);
+      const name = archiveName(dest, path.basename(it.dir), exists);
+      rename(it.dir, path.join(dest, name));
+      moved.push({ ...it, to: path.join(dest, name) });
+    } catch (e) {
+      failed.push({ dir: it.dir, ...explainFsError(e) });
+    }
+  }
+  return { moved, failed, dest };
+}
+
+/**
+ * Local branches that are safe to delete: fully merged into the base, not checked out anywhere, not protected,
+ * not the base itself and not sitting on the base's tip (a branch someone has just created has no commits of its own yet).
+ * `merged`: [{name, sha}] from `git for-each-ref --merged <base>`.
+ */
+export function pickBranches(merged, { checkedOut = new Set(), baseBranch = '', baseSha = '', extra = [] }) {
+  const del = [];
+  const kept = { checkedOut: [], protectedOrBase: [], atBaseTip: [] };
+  for (const b of merged) {
+    if (checkedOut.has(b.name)) kept.checkedOut.push(b.name);
+    else if (isProtectedBranch(b.name, extra) || b.name === baseBranch) kept.protectedOrBase.push(b.name);
+    else if (baseSha && b.sha === baseSha) kept.atBaseTip.push(b.name);
+    else del.push(b.name);
+  }
+  return { del, kept };
+}
+
+/** Counts per check for a dashboard: how many OK / WARN / ACTION lines, the items waiting (`count`), and what a --fix just did. */
+export function summarizeFindings(findings) {
+  const byCheck = {};
+  const done = {};
+  const totals = { ok: 0, warn: 0, action: 0, leftovers: 0 };
+  for (const f of findings) {
+    const c = (byCheck[f.check] ||= { ok: 0, warn: 0, action: 0, waiting: 0 });
+    const lvl = String(f.level).toLowerCase();
+    if (lvl in c && lvl !== 'waiting') c[lvl]++;
+    if (lvl in totals) totals[lvl]++;
+    if (f.leftover) totals.leftovers++;
+    if (f.done) done[f.done.kind] = (done[f.done.kind] || 0) + (f.done.count || 0);
+    else if (typeof f.count === 'number' && (lvl === 'warn' || lvl === 'action')) c.waiting += f.count;
+  }
+  return { ...totals, byCheck, done };
 }
 
 /** Body of a SKILL.md without its frontmatter. */
@@ -554,7 +715,42 @@ function dirSizeBytes(dir) {
   return total;
 }
 
+/** Size and newest change inside a folder (or one file). Stops after `cap` entries and says so (`partial`), because a folder this big must not be judged old. */
+export function treeInfo(target, cap = 60000) {
+  let bytes = 0;
+  let newest = 0;
+  let seen = 0;
+  const stack = [target];
+  while (stack.length) {
+    const p = stack.pop();
+    let st;
+    try {
+      st = fs.lstatSync(p);
+    } catch {
+      continue;
+    }
+    if (st.isSymbolicLink()) continue;
+    newest = Math.max(newest, st.mtimeMs);
+    if (!st.isDirectory()) {
+      bytes += st.size;
+      continue;
+    }
+    let entries;
+    try {
+      entries = fs.readdirSync(p);
+    } catch {
+      continue;
+    }
+    for (const n of entries) {
+      if (++seen > cap) return { bytes, newest, partial: true };
+      stack.push(path.join(p, n));
+    }
+  }
+  return { bytes, newest, partial: false };
+}
+
 const mb = (b) => Math.round(b / 1048576);
+const sizeText = (b) => (b >= 1073741824 ? `${Math.round(b / 107374182.4) / 10} GB` : b >= 1048576 ? `${Math.round(b / 1048576)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 function freeMemory() {
   const total = os.totalmem();
@@ -630,6 +826,91 @@ export function builtInSweepDays(claudeDir) {
   return 30;
 }
 
+/** Why a worktree is not clean ('' when it is): changes, untracked or non-rebuildable ignored files, files hidden from git status. */
+function worktreeDirt(dir) {
+  const st = git(['status', '--porcelain', '--untracked-files=all', '--ignored=matching'], dir);
+  const lv = git(['ls-files', '-v'], dir);
+  return !st.ok || !lv.ok ? 'git could not read the worktree state' : worktreeDirtReason(st.out, lv.out);
+}
+
+/** Checked again right before a removal: the worktree's branch (or, when detached, its HEAD commit) is still contained in the base. */
+function stillMerged(w) {
+  if (!w.ref) return false;
+  const head = w.branch || git(['rev-parse', '--verify', '-q', 'HEAD'], w.dir).out;
+  return !!head && git(['merge-base', '--is-ancestor', head, w.ref], w.repo).ok;
+}
+
+/** The branch worktrees of a repo must be merged into (config `defaultBranch`, else origin's HEAD, else main/master), found once per repo. */
+function makeRepoRef(cfg, fetchAllowed) {
+  const info = new Map();
+  return (repo) => {
+    if (info.has(repo)) return info.get(repo);
+    if (cfg.gitFetch && fetchAllowed) git(['fetch', '-q', 'origin'], repo); // never fetch during an audit: an audit changes nothing
+    let ref = cfg.defaultBranch;
+    if (!ref) {
+      const h = git(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], repo);
+      ref = h.ok ? h.out : ['origin/main', 'origin/master', 'main', 'master'].find((r) => git(['rev-parse', '--verify', '-q', r], repo).ok);
+    }
+    info.set(repo, ref || null);
+    return ref || null;
+  };
+}
+
+/**
+ * Look at one folder that has a `.git`. Returns null when git cannot read it, {main: true, repo} for a main checkout,
+ * or the worktree's state with the verdict from decideWorktree. `ignoreYoung` is for an explicit request about this one worktree.
+ */
+export function inspectWorktree(dir, { cfg, procs, now, repoRef, isKept = false, ignoreYoung = false }) {
+  const gitFile = path.join(dir, '.git');
+  const common = git(['rev-parse', '--git-common-dir'], dir);
+  if (!common.ok) return null;
+  const commonDir = path.resolve(dir, common.out);
+  if (norm(commonDir) === norm(gitFile)) return { main: true, dir, repo: dir };
+  const repo = path.basename(commonDir) === '.git' ? path.dirname(commonDir) : commonDir;
+  const br = git(['symbolic-ref', '-q', '--short', 'HEAD'], dir);
+  const ref = repoRef(repo);
+  let merged = false;
+  let detached = false;
+  if (br.ok) {
+    if (ref) merged = git(['merge-base', '--is-ancestor', br.out, ref], repo).ok;
+  } else {
+    const head = git(['rev-parse', '--verify', '-q', 'HEAD'], dir);
+    detached = head.ok;
+    if (head.ok && ref) merged = git(['merge-base', '--is-ancestor', head.out, ref], repo).ok;
+  }
+  const dirt = worktreeDirt(dir);
+  let created = now;
+  try {
+    const gd = git(['rev-parse', '--absolute-git-dir'], dir);
+    const times = [fs.statSync(gitFile).mtimeMs];
+    if (gd.ok) for (const f of ['HEAD', 'index', path.join('logs', 'HEAD')]) {
+      try {
+        times.push(fs.statSync(path.join(gd.out, f)).mtimeMs);
+      } catch {
+        /* file absent */
+      }
+    }
+    created = Math.max(...times); // the newest sign of activity, not just when the worktree was made
+  } catch {
+    /* treat as new */
+  }
+  const baseBranch = ref ? ref.replace(/^origin\//, '') : '';
+  const busy = !!procs && procs.some((p) => p.cmd && matchesPattern(p.cmd, dir));
+  const branch = br.ok ? br.out : '';
+  const verdict = decideWorktree({
+    kept: isKept,
+    young: !ignoreYoung && now - created < cfg.worktreeMinAgeHours * HOUR,
+    branch,
+    detached,
+    merged,
+    dirty: !!dirt,
+    protectedBranch: br.ok && (isProtectedBranch(br.out, cfg.protectedBranches) || br.out === baseBranch),
+    busy,
+  });
+  return { dir, repo, branch, detached, merged, dirt, verdict, ref };
+}
+
+const capList = (list, n = 60) => (list.length > n ? [...list.slice(0, n), `... and ${list.length - n} more`] : list);
 const sumMb = (list) => Math.round(list.reduce((a, p) => a + (p.mem || 0), 0) / 1048576);
 
 export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now), hasConfig = true, quick = false }) {
@@ -645,7 +926,7 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   /** One reporting rule for every fixable finding. */
   const act = (key, check, n, what, doIt, items) => {
     if (!n) return;
-    const extra = { leftover: true, ...(items && items.length ? { items } : {}) };
+    const extra = { leftover: true, count: n, ...(items && items.length ? { items } : {}) };
     if (!allowed(key)) return say('WARN', check, `${n} ${what} (cleanup "${key}" is not enabled in the config, nothing changed)`, extra);
     if (!fix) return say('ACTION', check, `${n} ${what} would be cleaned (run with --fix)`, extra);
     return doIt();
@@ -694,8 +975,8 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   if (!procs) {
     say('WARN', 'processes', 'could not read the process list, process checks skipped');
   } else {
-    const plan = planProcesses(procs, cfg, now);
-    const stop = (list, key, check, what) =>
+    const plan = planProcesses(procs, cfg, now, process.pid, { roots });
+    const stop =(list, key, check, what) =>
       act(key, check, list.length, what, () => {
         // plan again from a fresh process list: only processes that are still the same process (same pid, command line, start time) are ended
         const fresh = stillSame(list, listProcesses(Date.now()));
@@ -721,6 +1002,10 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
       // The quick scan (session start) reports only servers whose parent is gone: one with a live parent may belong to another open session.
       if (quick) stop(plan.serversOrphaned, 'servers', 'servers', `stale dev/test servers whose parent is gone (${mb(plan.serversOrphaned.reduce((a, p) => a + (p.mem || 0), 0))} MB)`);
       else stop(plan.serversOld, 'servers', 'servers', `stale dev/test servers (${mb(plan.serversOld.reduce((a, p) => a + (p.mem || 0), 0))} MB)`);
+      // Servers started from a worktree folder that has since been removed: stale at any age.
+      const listed = new Set((quick ? plan.serversOrphaned : plan.serversOld).map((p) => p.pid));
+      const dead = plan.serversDeadPath.filter((p) => !listed.has(p.pid));
+      if (dead.length) stop(dead, 'servers', 'servers', `dev/test servers running from a worktree folder that no longer exists (${mb(dead.reduce((a, p) => a + (p.mem || 0), 0))} MB)`);
     }
     if (plan.browsersBad.length) stop(plan.browsersBad, 'browsers', 'browsers', `leftover test-browser processes (holding ${sumMb(plan.browsersBad)} MB of memory)`);
     else say('OK', 'browsers', 'no leftover test-browser processes');
@@ -740,6 +1025,8 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
 
   // 5. worktrees and husks
   const gitOk = spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0;
+  const repos = new Set(); // every repo seen under the worktree roots (main checkouts and the repos behind linked worktrees)
+  const repoRef = makeRepoRef(cfg, fix);
   if (!roots.length) say('OK', 'worktrees', 'no worktree roots configured, worktrees not checked');
   else if (!gitOk) say('WARN', 'worktrees', 'git not found, worktrees not checked');
   else guard('worktrees', () => {
@@ -750,80 +1037,40 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
     const busyList = [];
     const protectedList = [];
     const husks = [];
-    const repoInfo = new Map();
-    const repoRef = (repo) => {
-      if (repoInfo.has(repo)) return repoInfo.get(repo);
-      if (cfg.gitFetch && fix) git(['fetch', '-q', 'origin'], repo); // never fetch during an audit: an audit changes nothing
-      let ref = cfg.defaultBranch;
-      if (!ref) {
-        const h = git(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], repo);
-        ref = h.ok ? h.out : ['origin/main', 'origin/master', 'main', 'master'].find((r) => git(['rev-parse', '--verify', '-q', r], repo).ok);
-      }
-      repoInfo.set(repo, ref || null);
-      return ref || null;
-    };
-    /** Why a worktree is not clean ('' when it is): changes, untracked or non-rebuildable ignored files, files hidden from git status. */
-    const dirtReason = (dir) => {
-      const st = git(['status', '--porcelain', '--untracked-files=all', '--ignored=matching'], dir);
-      const lv = git(['ls-files', '-v'], dir);
-      return !st.ok || !lv.ok ? 'git could not read the worktree state' : worktreeDirtReason(st.out, lv.out);
-    };
+    const dirtReason = worktreeDirt;
+    const orphanEntries = [];
     for (const root of roots) {
       let kids = [];
       try {
-        kids = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.isSymbolicLink());
+        kids = fs.readdirSync(root, { withFileTypes: true }).filter((e) => !e.isSymbolicLink());
       } catch {
         say('OK', 'worktrees', `worktree root ${root} does not exist`);
         continue;
       }
       for (const e of kids) {
         const dir = path.join(root, e.name);
-        const gitFile = path.join(dir, '.git');
-        if (!fs.existsSync(gitFile)) {
-          if (!isKept(dir) && emptyTree(dir)) husks.push(dir);
+        // loose files, and the archive folder this tool writes to, are never worktrees; dot names (.git, .claude) are tool folders and left alone
+        if (!e.isDirectory()) {
+          if (!e.name.startsWith('.')) orphanEntries.push({ root, name: e.name, dir, isDir: false });
           continue;
         }
-        const common = git(['rev-parse', '--git-common-dir'], dir);
-        if (!common.ok) continue;
-        const commonDir = path.resolve(dir, common.out);
-        if (norm(commonDir) === norm(gitFile)) continue; // a main checkout, not a linked worktree
-        const repo = path.basename(commonDir) === '.git' ? path.dirname(commonDir) : commonDir;
-        const br = git(['symbolic-ref', '-q', '--short', 'HEAD'], dir);
-        const ref = repoRef(repo);
-        let merged = false;
-        if (br.ok && ref) merged = git(['merge-base', '--is-ancestor', br.out, ref], repo).ok;
-        const dirt = dirtReason(dir);
-        let created = now;
-        try {
-          const gd = git(['rev-parse', '--absolute-git-dir'], dir);
-          const times = [fs.statSync(gitFile).mtimeMs];
-          if (gd.ok) for (const f of ['HEAD', 'index', path.join('logs', 'HEAD')]) {
-            try {
-              times.push(fs.statSync(path.join(gd.out, f)).mtimeMs);
-            } catch {
-              /* file absent */
-            }
-          }
-          created = Math.max(...times); // the newest sign of activity, not just when the worktree was made
-        } catch {
-          /* treat as new */
+        if (e.name === cfg.orphanArchiveName) continue;
+        const gitFile = path.join(dir, '.git');
+        if (!fs.existsSync(gitFile)) {
+          if (isKept(dir)) continue;
+          if (emptyTree(dir)) husks.push(dir);
+          else if (!e.name.startsWith('.')) orphanEntries.push({ root, name: e.name, dir, isDir: true });
+          continue;
         }
-        const baseBranch = ref ? ref.replace(/^origin\//, '') : '';
-        const busy = !!procs && procs.some((p) => p.cmd && matchesPattern(p.cmd, dir));
-        const verdict = decideWorktree({
-          kept: isKept(dir),
-          young: now - created < cfg.worktreeMinAgeHours * HOUR,
-          branch: br.ok ? br.out : '',
-          merged,
-          dirty: !!dirt,
-          protectedBranch: br.ok && (isProtectedBranch(br.out, cfg.protectedBranches) || br.out === baseBranch),
-          busy,
-        });
-        if (verdict === 'remove') remove.push({ dir, repo, branch: br.out });
-        else if (verdict === 'keep-dirty') dirty.push(`${e.name} (${dirt})`);
-        else if (verdict === 'keep-unmerged') unmerged.push(e.name);
-        else if (verdict === 'keep-busy') busyList.push(e.name);
-        else if (verdict === 'keep-protected') protectedList.push(e.name);
+        const w = inspectWorktree(dir, { cfg, procs, now, repoRef, isKept: isKept(dir) });
+        if (!w) continue;
+        repos.add(w.repo);
+        if (w.main) continue; // a main checkout, not a linked worktree
+        if (w.verdict === 'remove') remove.push({ dir, repo: w.repo, branch: w.branch, ref: w.ref });
+        else if (w.verdict === 'keep-dirty') dirty.push(`${e.name} (${w.dirt})`);
+        else if (w.verdict === 'keep-unmerged') unmerged.push(e.name);
+        else if (w.verdict === 'keep-busy') busyList.push(e.name);
+        else if (w.verdict === 'keep-protected') protectedList.push(e.name);
       }
     }
     if (!remove.length) say('OK', 'worktrees', 'no merged+clean worktrees waiting to be removed');
@@ -833,20 +1080,20 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
         const branchKept = [];
         const failed = [];
         for (const w of remove) {
-          if (dirtReason(w.dir)) continue; // something changed since the audit: keep it
+          if (dirtReason(w.dir) || !stillMerged(w)) continue; // something changed since the audit: keep it
           const r = git(['worktree', 'remove', w.dir], w.repo); // never --force
           if (!r.ok) {
             failed.push(`${path.basename(w.dir)}: ${r.err.split('\n')[0]}`);
             continue;
           }
           done++;
-          if (!git(['branch', '-d', w.branch], w.repo).ok) branchKept.push(w.branch);
+          if (w.branch && !git(['branch', '-d', w.branch], w.repo).ok) branchKept.push(w.branch);
         }
         for (const repo of new Set(remove.map((w) => w.repo))) git(['worktree', 'prune'], repo);
         say('ACTION', 'worktrees', `${done} of ${remove.length} merged+clean worktrees removed`, { done: { kind: 'worktrees', count: done, mb: 0 } });
         if (branchKept.length) say('WARN', 'worktrees', `local branch kept (git refused to delete): ${branchKept.join(', ')}`);
         if (failed.length) say('WARN', 'worktrees', `not removed (git refused or the folder is in use): ${failed.join('; ')}`);
-      }, remove.map((w) => `${w.dir} (branch ${w.branch})`));
+      }, remove.map((w) => `${w.dir} (${w.branch ? `branch ${w.branch}` : 'detached HEAD, already in the base branch'})`));
     if (dirty.length) say('WARN', 'worktrees', `worktrees with work that is not safe in git (kept): ${dirty.join(', ')}`);
     if (unmerged.length) say('WARN', 'worktrees', `worktrees with unmerged work (kept): ${unmerged.join(', ')}`);
     if (busyList.length) say('WARN', 'worktrees', `worktrees in use by a running process (kept): ${busyList.join(', ')}`);
@@ -856,6 +1103,70 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
       say('ACTION', 'worktrees', `removed ${n} of ${husks.length} empty worktree folders`, { done: { kind: 'husks', count: n, mb: 0 } });
       for (const k of kept) say('WARN', 'worktrees', `not removed: ${k.dir} is ${k.reason}; ${k.hint}`);
     }, husks);
+
+    // 5b. loose files and non-git folders directly inside a worktree root: nothing here is a worktree, so nothing else looks at them
+    const infoOf = (e) => ({ ...e, ...treeInfo(e.dir) });
+    const inUse = (d) => !!procs && procs.some((p) => cmdPointsInto(p.cmd, d));
+    const orph = planOrphans(orphanEntries.map(infoOf), { now, minDays: cfg.orphanArchiveDays, isKept, busy: inUse });
+    const label = (o) => `${o.dir} (${o.isDir ? 'folder' : 'file'}, ${sizeText(o.bytes)}, ${o.partial ? 'very large, age not measured' : `${o.ageDays} days since last change`})`;
+    const rest = [...orph.recent, ...orph.inUse];
+    if (!orphanEntries.length) say('OK', 'orphans', 'no loose files or non-git folders in the worktree roots');
+    if (rest.length)
+      say('WARN', 'orphans', `${rest.length} loose file(s) or non-git folder(s) in the worktree roots not moved (changed in the last ${cfg.orphanArchiveDays} days, in use, or too big to measure), ${sizeText(rest.reduce((a, o) => a + o.bytes, 0))}`, { count: rest.length, items: capList(rest.map(label)) });
+    act('orphans', 'orphans', orph.movable.length, `loose file(s) or non-git folder(s) older than ${cfg.orphanArchiveDays} days in the worktree roots (${sizeText(orph.movable.reduce((a, o) => a + o.bytes, 0))}); --fix MOVES them into ${cfg.orphanArchiveName}/<date>, nothing is deleted`, () => {
+      let moved = 0;
+      let bytes = 0;
+      for (const root of new Set(orph.movable.map((o) => o.root))) {
+        // measured again right before the move: anything touched or started since the scan stays where it is
+        const now2 = Date.now();
+        const still = orph.movable.filter((o) => o.root === root).filter((o) => {
+          const t = treeInfo(o.dir);
+          return !t.partial && isOldEnough(t.newest, now2, cfg.orphanArchiveDays) && !inUse(o.dir);
+        });
+        const r = moveToArchive(still, root, cfg.orphanArchiveName, now2);
+        moved += r.moved.length;
+        bytes += r.moved.reduce((a, o) => a + o.bytes, 0);
+        for (const f of r.failed) say('WARN', 'orphans', `not moved: ${f.dir} is ${f.reason}; ${f.hint}`);
+        if (r.moved.length) say('ACTION', 'orphans', `moved ${r.moved.length} item(s) from ${root} into ${r.dest} (${sizeText(r.moved.reduce((a, o) => a + o.bytes, 0))}); nothing was deleted`, { items: capList(r.moved.map((o) => `${o.dir} -> ${o.to}`)) });
+      }
+      say('ACTION', 'orphans', `${moved} of ${orph.movable.length} old loose file(s) and non-git folder(s) moved to the archive`, { done: { kind: 'orphans', count: moved, mb: mb(bytes) } });
+    }, capList(orph.movable.map(label)));
+  });
+
+  // 5c. local branches already merged into the base branch
+  guard('branches', () => {
+    if (!roots.length || !gitOk) return;
+    const plans = [];
+    for (const repo of repos) {
+      if (isKept(repo)) continue;
+      const ref = repoRef(repo);
+      if (!ref) continue;
+      const m = git(['for-each-ref', '--merged', ref, '--format=%(refname:short)%09%(objectname)', 'refs/heads'], repo);
+      if (!m.ok) continue;
+      const list = m.out.split(/\r?\n/).filter(Boolean).map((l) => {
+        const [name, sha] = l.split('\t');
+        return { name, sha };
+      });
+      const wt = git(['worktree', 'list', '--porcelain'], repo);
+      const checkedOut = new Set(wt.ok ? parseWorktreeList(wt.out).map((w) => w.branch).filter(Boolean) : list.map((b) => b.name)); // cannot read the worktree list: treat every branch as checked out
+      const pick = pickBranches(list, { checkedOut, baseBranch: ref.replace(/^origin\//, ''), baseSha: git(['rev-parse', ref], repo).out, extra: cfg.protectedBranches });
+      if (pick.del.length) plans.push({ repo, ref, names: pick.del });
+    }
+    const total = plans.reduce((a, p) => a + p.names.length, 0);
+    if (!total) return say('OK', 'branches', 'no merged local branches waiting to be deleted');
+    act('branches', 'branches', total, `local branches already merged into the base branch and not checked out anywhere (deleting a merged branch loses nothing: every commit is in the base)`, () => {
+      let n = 0;
+      const failed = [];
+      for (const p of plans) {
+        for (const name of p.names) {
+          if (!git(['merge-base', '--is-ancestor', `refs/heads/${name}`, p.ref], p.repo).ok) continue; // moved since the scan: keep it
+          if (git(['branch', '-d', name], p.repo).ok || git(['branch', '-D', name], p.repo).ok) n++; // -D only after the check above; git itself refuses a branch checked out in a worktree
+          else failed.push(`${name}`);
+        }
+      }
+      say('ACTION', 'branches', `${n} of ${total} merged local branches deleted`, { done: { kind: 'branches', count: n, mb: 0 } });
+      if (failed.length) say('WARN', 'branches', `not deleted (git refused): ${capList(failed).join(', ')}`);
+    }, capList(plans.flatMap((p) => p.names.map((b) => `${path.basename(p.repo)}: ${b}`))));
   });
 
   // 6. scheduled tasks and transcripts of automated runs
@@ -965,6 +1276,97 @@ export function runAudit({ cfg, fix, now = Date.now(), procs = listProcesses(now
   return findings;
 }
 
+// ---------------------------------------------------------------- one finished piece of work (--owner)
+
+/** Why `--owner <path>` refuses a path: too broad to be one piece of work. Returns '' when the path is acceptable. */
+export function ownerPathProblem(owner, cfg, home = os.homedir()) {
+  const abs = path.resolve(owner);
+  if (path.parse(abs).root === abs || abs.split(/[\\/]/).filter(Boolean).length < 3) return `${abs} is too broad (a drive root or a top-level folder); give the folder of one worktree or project`;
+  if (isUnder(home, abs)) return `${abs} is or contains the home folder`;
+  const roots = cfg.worktreeRoots.map((r) => resolveConfigured(r, cfg.baseDir));
+  const keeps = cfg.keepPaths.map((p) => resolveConfigured(p, cfg.baseDir));
+  if (roots.some((r) => isUnder(r, abs))) return `${abs} is or contains a whole worktree root; give the folder of one worktree`;
+  if (keeps.some((k) => isUnder(k, abs))) return `${abs} contains a keep-listed path (keepPaths)`;
+  return '';
+}
+
+/**
+ * Cleanup after one finished worker: stop the dev servers, test browsers and orphaned shells whose command line
+ * points into `ownerPath`, then remove that worktree if it is merged and clean (the "too young" wait does not apply:
+ * the request is explicit). Each kind still needs its entry in `allowFix`. `dryRun` changes nothing.
+ */
+export function runOwner({ cfg, ownerPath, dryRun = false, hasConfig = true, now = Date.now(), procs = listProcesses(now), relist = () => listProcesses(Date.now()) }) {
+  const findings = [];
+  const say = (level, check, msg, extra) => findings.push({ level, check, msg, ...extra });
+  const allowed = (k) => hasConfig && cfg.allowFix.includes(k);
+  const owner = path.resolve(expandHome(ownerPath));
+  const problem = ownerPathProblem(owner, cfg);
+  if (problem) {
+    say('WARN', 'owner', `--owner refused: ${problem} (nothing was changed)`);
+    return findings;
+  }
+  const planned = procs ? planOwnerProcesses(procs, cfg, owner) : { servers: [], browsers: [], shells: [] };
+  if (!procs) say('WARN', 'processes', 'could not read the process list, process checks skipped');
+  else {
+    const plan = planned;
+    const describe = (list) => list.slice(0, 60).map((p) => `pid ${p.pid}, ${String(p.cmd || p.name).replace(/\s+/g, ' ').slice(0, 110)}`);
+    const end = (list, key, what) => {
+      if (!list.length) return say('OK', key, `no ${what} for ${owner}`);
+      const extra = { leftover: true, count: list.length, items: describe(list) };
+      if (!allowed(key)) return say('WARN', key, `${list.length} ${what} for ${owner} (cleanup "${key}" is not enabled in the config, nothing changed)`, extra);
+      if (dryRun) return say('ACTION', key, `${list.length} ${what} for ${owner} would be stopped (dry run)`, extra);
+      const fresh = stillSame(list, relist()); // same pid, command line and start time: a reused pid is never touched
+      if (list.length > fresh.length) say('WARN', key, `${list.length - fresh.length} process(es) ended or changed since they were listed and were left alone`);
+      if (!fresh.length) return;
+      const r = stopProcesses(fresh.map((p) => p.pid));
+      for (const pid of r.refused) {
+        const w = (r.why && r.why[pid]) || explainKill('');
+        say('WARN', key, `pid ${pid} could not be ended: ${w.reason}; ${w.hint}`);
+      }
+      say('ACTION', key, `stopped ${r.stopped} of ${fresh.length} ${what} for ${owner}`, { items: describe(fresh), done: { kind: key, count: r.stopped, mb: Math.round((sumMb(fresh) * r.stopped) / fresh.length) } });
+    };
+    end(plan.servers, 'servers', 'dev/test server process(es)');
+    end(plan.browsers, 'browsers', 'test-browser process(es)');
+    end(plan.shells, 'shells', 'orphaned shell process(es)');
+  }
+
+  // the worktree itself
+  if (!fs.existsSync(path.join(owner, '.git'))) {
+    say('OK', 'worktrees', fs.existsSync(owner) ? `${owner} is not a git worktree, left in place` : `${owner} is already gone`);
+    return findings;
+  }
+  if (spawnSync('git', ['--version'], { stdio: 'ignore' }).status !== 0) return say('WARN', 'worktrees', 'git not found, worktree not checked'), findings;
+  const keepPaths = cfg.keepPaths.map((p) => resolveConfigured(p, cfg.baseDir));
+  const mine = new Set(protectedPids(listProcesses(Date.now()) || [], process.pid));
+  const after = dryRun ? procs : relist(); // look again: what was just stopped no longer counts as "in use"
+  const wouldStop = new Set(dryRun ? ['servers', 'browsers', 'shells'].filter(allowed).flatMap((k) => planned[k]).map((p) => p.pid) : []); // a dry run pretends they are already gone
+  const others = after ? after.filter((p) => !mine.has(p.pid) && !wouldStop.has(p.pid)) : after;
+  const w = inspectWorktree(owner, { cfg, procs: others, now, repoRef: makeRepoRef(cfg, false), isKept: keepPaths.some((k) => isUnder(owner, k)), ignoreYoung: true });
+  if (!w) return say('WARN', 'worktrees', `git could not read ${owner}; left in place`), findings;
+  if (w.main) return say('OK', 'worktrees', `${owner} is a main checkout, not a linked worktree: left in place`), findings;
+  const why = {
+    'keep-config': 'it is on the keep-list',
+    'keep-detached': 'its detached HEAD holds commits that are not in the base branch',
+    'keep-protected': 'it is on a protected branch (main, develop, ...)',
+    'keep-busy': 'a running process still uses it',
+    'keep-unmerged': `its branch ${w.branch} has commits that are not in the base branch`,
+    'keep-dirty': `it has work that is not safe in git (${w.dirt})`,
+  };
+  if (w.verdict !== 'remove') return say('WARN', 'worktrees', `worktree ${owner} kept: ${why[w.verdict] || w.verdict}`), findings;
+  if (!allowed('worktrees')) return say('WARN', 'worktrees', `1 merged+clean worktree ${owner} (cleanup "worktrees" is not enabled in the config, nothing changed)`, { leftover: true, count: 1 }), findings;
+  if (dryRun) return say('ACTION', 'worktrees', `worktree ${owner} is merged and clean and would be removed (dry run)`, { leftover: true, count: 1 }), findings;
+  if (isUnder(process.cwd(), owner)) return say('WARN', 'worktrees', `worktree ${owner} kept: this command is running inside it`), findings;
+  const item = { dir: owner, repo: w.repo, branch: w.branch, ref: w.ref };
+  if (worktreeDirt(owner) || !stillMerged(item)) return say('WARN', 'worktrees', `worktree ${owner} kept: it changed while the cleanup ran`), findings;
+  const r = git(['worktree', 'remove', owner], w.repo); // never --force
+  if (!r.ok) return say('WARN', 'worktrees', `worktree ${owner} not removed (git refused or the folder is in use): ${r.err.split('\n')[0]}`), findings;
+  const branchKept = w.branch && !git(['branch', '-d', w.branch], w.repo).ok;
+  git(['worktree', 'prune'], w.repo);
+  say('ACTION', 'worktrees', `removed merged+clean worktree ${owner}${w.branch ? ` and its branch ${w.branch}` : ' (detached HEAD, already in the base branch)'}`, { done: { kind: 'worktrees', count: 1, mb: 0 } });
+  if (branchKept) say('WARN', 'worktrees', `local branch kept (git refused to delete): ${w.branch}`);
+  return findings;
+}
+
 // ---------------------------------------------------------------- ledger (what cleanups actually did)
 
 export function ledgerFile(env = process.env) {
@@ -1003,7 +1405,7 @@ export function summarizeLedger(text) {
 
 export function main(argv = process.argv.slice(2)) {
   if (argv.includes('--help') || argv.includes('-h')) {
-    console.log('Usage: good-roommate [--fix] [--json] [--quick] [--gain] [--config <file>]\nDefault is audit only. --quick checks stray processes only (a few seconds). --fix applies only the cleanups the config allows. --gain prints totals from past cleanups.');
+    console.log('Usage: good-roommate [--fix] [--json] [--quick] [--gain] [--config <file>] [--owner <folder> [--dry-run]]\nDefault is audit only. --quick checks stray processes only (a few seconds). --fix applies only the cleanups the config allows. --gain prints totals from past cleanups.\n--owner <folder> cleans up after one finished worker: stops the dev servers, test browsers and orphaned shells whose command line points into that folder, then removes that worktree if it is merged and clean (only kinds the config allows). --dry-run shows it without changing anything.');
     return 0;
   }
   if (argv.includes('--gain')) {
@@ -1022,6 +1424,14 @@ export function main(argv = process.argv.slice(2)) {
     }
     return 0;
   }
+  const oi = argv.indexOf('--owner');
+  const ownerMode = oi >= 0;
+  const ownerPath = ownerMode ? argv[oi + 1] : null;
+  if (ownerMode && (!ownerPath || ownerPath.startsWith('--'))) {
+    console.error('--owner needs the folder of the finished work, for example: --owner C:/work/worktrees/feature-login');
+    return 2;
+  }
+  const what = ownerMode ? '--owner' : '--fix';
   const ci = argv.indexOf('--config');
   const info = findConfigInfo(ci >= 0 ? argv[ci + 1] : null);
   const cfgFile = info ? info.file : null;
@@ -1035,20 +1445,21 @@ export function main(argv = process.argv.slice(2)) {
     }
   }
   const hasConfig = !!user && typeof user === 'object' && !Array.isArray(user);
-  let fix = argv.includes('--fix');
+  let fix = ownerMode ? !argv.includes('--dry-run') : argv.includes('--fix');
   if (user !== null && !hasConfig) pre.push({ level: 'WARN', check: 'config', msg: `config ${cfgFile} is not a JSON object; running generic checks only` });
   if (!cfgFile) pre.push({ level: 'WARN', check: 'config', msg: 'no config found: generic checks only, nothing will be fixed (to enable cleanups, copy examples/good-roommate.config.json from https://github.com/seven-cents/good-roommate to ~/.claude/, or ask the agent to run /roommate-setup)' });
   const problems = hasConfig ? configProblems(user) : [];
   for (const m of problems) pre.push({ level: 'WARN', check: 'config', msg: `config problem: ${m}` });
   if (fix && problems.length) {
-    pre.push({ level: 'WARN', check: 'config', msg: '--fix was refused: correct the config problems above first (nothing was changed)' });
+    pre.push({ level: 'WARN', check: 'config', msg: `${what} was refused: correct the config problems above first (nothing was changed)` });
     fix = false;
   }
   if (fix && info && info.source === 'project') {
-    pre.push({ level: 'WARN', check: 'config', msg: `--fix was refused: the config ${cfgFile} comes from the current folder, which could be a cloned project's file. Pass it with --config ${cfgFile} to use it on purpose (nothing was changed)` });
+    pre.push({ level: 'WARN', check: 'config', msg: `${what} was refused: the config ${cfgFile} comes from the current folder, which could be a cloned project's file. Pass it with --config ${cfgFile} to use it on purpose (nothing was changed)` });
     fix = false;
   }
-  const findings = [...pre, ...runAudit({ cfg: mergeConfig(hasConfig ? user : null, cfgFile ? path.dirname(path.resolve(cfgFile)) : null), fix, hasConfig, quick: argv.includes('--quick') && !fix })];
+  const cfg = mergeConfig(hasConfig ? user : null, cfgFile ? path.dirname(path.resolve(cfgFile)) : null);
+  const findings = [...pre, ...(ownerMode ? runOwner({ cfg, ownerPath, dryRun: !fix, hasConfig }) : runAudit({ cfg, fix, hasConfig, quick: argv.includes('--quick') && !fix }))];
   if (fix && !(user && user.ledger === false)) {
     try {
       appendLedger(findings);
@@ -1057,7 +1468,7 @@ export function main(argv = process.argv.slice(2)) {
     }
   }
   if (argv.includes('--json')) {
-    console.log(JSON.stringify({ mode: fix ? 'fix' : 'audit', config: hasConfig ? cfgFile : null, configSource: info ? info.source : null, findings }, null, 2));
+    console.log(JSON.stringify({ mode: ownerMode ? 'owner' : fix ? 'fix' : 'audit', config: hasConfig ? cfgFile : null, configSource: info ? info.source : null, summary: summarizeFindings(findings), findings }, null, 2));
   } else {
     console.log(cfgFile ? `config: ${cfgFile} (${info.source})` : 'config: none');
     for (const f of findings) {
